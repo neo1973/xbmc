@@ -12,6 +12,8 @@
 #include "cores/VideoPlayer/Interface/StreamInfo.h"
 #include "windowing/gbm/VideoLayerBridge.h"
 
+#include "platform/posix/utils/FileHandle.h"
+
 #include <memory>
 
 #include <drm_mode.h>
@@ -49,9 +51,14 @@ private:
   bool PrepareBuffer(CVideoBufferDRMPRIME* buffer);
   //! \brief Convert the buffer's descriptor to a framebuffer; 0 on failure.
   uint32_t CreateFramebuffer(CVideoBufferDRMPRIME* buffer);
+  int GetFramebufferFd() const;
 
   static constexpr size_t MAX_FB_CACHE = 32;
 
+  // Imports get their own open file description: on drivers whose userspace shares the KMS
+  // fd's GEM handle namespace (amdgpu), importing there returns the decoder's own handle, and
+  // closing it breaks the decoder's command submissions.
+  KODI::UTILS::POSIX::CFileHandle m_framebufferFd;
   DRMPRIME::CDmaBufIdentityCache m_fbCache{MAX_FB_CACHE, "bridge-fb"};
   CVideoBufferDRMPRIME* m_buffer = nullptr;
   CVideoBufferDRMPRIME* m_prev_buffer = nullptr;

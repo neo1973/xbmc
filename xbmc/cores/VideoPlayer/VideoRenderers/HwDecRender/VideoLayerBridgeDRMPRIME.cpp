@@ -14,7 +14,13 @@
 #include "windowing/WinSystem.h"
 #include "windowing/gbm/drm/DRMAtomic.h"
 
+#include <cerrno>
+#include <cstdlib>
+#include <cstring>
 #include <utility>
+
+#include <fcntl.h>
+#include <xf86drm.h>
 
 using namespace KODI::WINDOWING::GBM;
 using namespace DRMPRIME;
@@ -22,6 +28,21 @@ using namespace DRMPRIME;
 CVideoLayerBridgeDRMPRIME::CVideoLayerBridgeDRMPRIME(std::shared_ptr<CDRMAtomic> drm)
   : m_DRM(std::move(drm))
 {
+  char* path = drmGetDeviceNameFromFd2(m_DRM->GetFileDescriptor());
+  if (path)
+  {
+    m_framebufferFd.attach(open(path, O_RDWR | O_CLOEXEC));
+    if (static_cast<int>(m_framebufferFd) < 0)
+      CLog::Log(LOGWARNING, "CVideoLayerBridgeDRMPRIME::{} - failed to open {}: {}", __FUNCTION__,
+                path, strerror(errno));
+    free(path);
+  }
+}
+
+int CVideoLayerBridgeDRMPRIME::GetFramebufferFd() const
+{
+  const int fd = m_framebufferFd;
+  return fd >= 0 ? fd : m_DRM->GetFileDescriptor();
 }
 
 CVideoLayerBridgeDRMPRIME::~CVideoLayerBridgeDRMPRIME()
@@ -31,7 +52,7 @@ CVideoLayerBridgeDRMPRIME::~CVideoLayerBridgeDRMPRIME()
 
   // the plane-off commit from Disable has run by now, so these are plain frees
   for (uint32_t fbId : m_fbCache.TakeAll())
-    drmModeRmFB(m_DRM->GetFileDescriptor(), fbId);
+    drmModeRmFB(GetFramebufferFd(), fbId);
 }
 
 void CVideoLayerBridgeDRMPRIME::Disable()
@@ -107,7 +128,7 @@ bool CVideoLayerBridgeDRMPRIME::PrepareBuffer(CVideoBufferDRMPRIME* buffer)
 
   // reap after the id shift so protection covers the new presented pair
   for (uint32_t doomed : m_fbCache.Reap({m_fb_id, m_prev_fb_id}))
-    drmModeRmFB(m_DRM->GetFileDescriptor(), doomed);
+    drmModeRmFB(GetFramebufferFd(), doomed);
 
   return true;
 }
@@ -124,7 +145,7 @@ uint32_t CVideoLayerBridgeDRMPRIME::CreateFramebuffer(CVideoBufferDRMPRIME* buff
   // convert Prime FD to GEM handle
   for (int object = 0; object < descriptor->nb_objects; object++)
   {
-    ret = drmPrimeFDToHandle(m_DRM->GetFileDescriptor(), descriptor->objects[object].fd,
+    ret = drmPrimeFDToHandle(GetFramebufferFd(), descriptor->objects[object].fd,
                              &objectHandles[object]);
     if (ret < 0)
     {
@@ -157,7 +178,7 @@ uint32_t CVideoLayerBridgeDRMPRIME::CreateFramebuffer(CVideoBufferDRMPRIME* buff
       flags = DRM_MODE_FB_MODIFIERS;
 
     // add the video frame FB
-    ret = drmModeAddFB2WithModifiers(m_DRM->GetFileDescriptor(), buffer->GetWidth(),
+    ret = drmModeAddFB2WithModifiers(GetFramebufferFd(), buffer->GetWidth(),
                                      buffer->GetHeight(), layer->format, handles, pitches, offsets,
                                      modifier, &fbId, flags);
     if (ret < 0)
@@ -176,7 +197,7 @@ uint32_t CVideoLayerBridgeDRMPRIME::CreateFramebuffer(CVideoBufferDRMPRIME* buff
     {
       struct drm_gem_close gem_close;
       gem_close.handle = objectHandles[i];
-      drmIoctl(m_DRM->GetFileDescriptor(), DRM_IOCTL_GEM_CLOSE, &gem_close);
+      drmIoctl(GetFramebufferFd(), DRM_IOCTL_GEM_CLOSE, &gem_close);
     }
   }
 
@@ -191,7 +212,7 @@ void CVideoLayerBridgeDRMPRIME::Configure(CVideoBufferDRMPRIME* buffer)
   // a new renderer generation brings a new buffer pool; old entries can never match again
   m_fbCache.InvalidateAll();
   for (uint32_t doomed : m_fbCache.Reap({m_fb_id, m_prev_fb_id}))
-    drmModeRmFB(m_DRM->GetFileDescriptor(), doomed);
+    drmModeRmFB(GetFramebufferFd(), doomed);
 
   auto plane = m_DRM->GetVideoPlane();
   if (!plane)
