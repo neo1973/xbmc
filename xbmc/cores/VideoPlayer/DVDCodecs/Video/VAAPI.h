@@ -10,6 +10,7 @@
 
 #include "DVDVideoCodec.h"
 #include "cores/VideoPlayer/Buffers/VideoBuffer.h"
+#include "cores/VideoPlayer/Buffers/VideoBufferDRMPRIME.h"
 #include "cores/VideoSettings.h"
 #include "threads/CriticalSection.h"
 #include "threads/Event.h"
@@ -267,18 +268,35 @@ struct CVaapiProcessedPicture
   std::int32_t fourcc{};
 };
 
-class CVaapiRenderPicture : public CVideoBuffer
+class CVaapiRenderPicture : public CVideoBufferDRMPRIME
 {
 public:
-  explicit CVaapiRenderPicture(int id) : CVideoBuffer(id) { }
+  explicit CVaapiRenderPicture(int id) : CVideoBufferDRMPRIME(id) {}
+  ~CVaapiRenderPicture() override;
   void GetPlanes(uint8_t*(&planes)[YuvImage::MAX_PLANES]) override;
   void GetStrides(int(&strides)[YuvImage::MAX_PLANES]) override;
+
+  const VideoPicture& GetPicture() const override { return DVDPic; }
+  AVDRMFrameDescriptor* GetDescriptor() const override;
+  bool IsValid() const override;
+  /*!
+   * \brief Exports the surface on first use; the fds stay open until CloseDescriptor().
+   */
+  bool AcquireDescriptor() override;
+  void CloseDescriptor();
+  void SetFormat(AVPixelFormat format) { m_pixFormat = format; }
+
   VideoPicture DVDPic;
   CVaapiProcessedPicture procPic;
   AVFrame *avFrame = nullptr;
 
   bool valid = false;
   VADisplay vadsp;
+
+private:
+  mutable CCriticalSection m_descriptorLock;
+  mutable AVDRMFrameDescriptor m_descriptor{};
+  bool m_exported{false};
 };
 
 //-----------------------------------------------------------------------------

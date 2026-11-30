@@ -58,7 +58,9 @@ void CRendererVAAPIGL::Register(IVaapiWinSystem* winSystem,
 
   if (general)
   {
-    VIDEOPLAYER::CRendererFactory::RegisterRenderer("vaapi", CRendererVAAPIGL::Create);
+    // renderers are tried by id in alphabetical order: after the "drm_prime" plane
+    // renderer, before the "drm_prime_gles" renderer which would also accept VAAPI surfaces
+    VIDEOPLAYER::CRendererFactory::RegisterRenderer("drm_prime_egl", CRendererVAAPIGL::Create);
     m_pWinSystem = winSystem;
   }
 }

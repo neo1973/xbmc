@@ -27,6 +27,8 @@
 #include <mutex>
 #include <optional>
 
+#include <unistd.h>
+
 #include <drm_fourcc.h>
 #include <va/va_drm.h>
 #include <va/va_drmcommon.h>
@@ -1606,6 +1608,7 @@ void CVaapiBufferPool::DeleteTextures(bool precleanup)
       continue;
 
     av_frame_free(&pic->avFrame);
+    pic->CloseDescriptor();
     pic->valid = false;
   }
 }
@@ -1622,6 +1625,95 @@ void CVaapiRenderPicture::GetStrides(int(&strides)[YuvImage::MAX_PLANES])
   strides[0] = avFrame->linesize[0];
   strides[1] = avFrame->linesize[1];
   strides[2] = avFrame->linesize[2];
+}
+
+CVaapiRenderPicture::~CVaapiRenderPicture()
+{
+  CloseDescriptor();
+}
+
+AVDRMFrameDescriptor* CVaapiRenderPicture::GetDescriptor() const
+{
+  std::unique_lock lock(m_descriptorLock);
+  return m_exported ? &m_descriptor : nullptr;
+}
+
+bool CVaapiRenderPicture::IsValid() const
+{
+  return valid && procPic.videoSurface != VA_INVALID_ID;
+}
+
+bool CVaapiRenderPicture::AcquireDescriptor()
+{
+  std::unique_lock lock(m_descriptorLock);
+  if (m_exported)
+    return true;
+
+  if (!IsValid())
+    return false;
+
+  VADRMPRIMESurfaceDescriptor surface;
+  VAStatus status = vaExportSurfaceHandle(
+      vadsp, procPic.videoSurface, VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2,
+      VA_EXPORT_SURFACE_READ_ONLY | VA_EXPORT_SURFACE_COMPOSED_LAYERS, &surface);
+  if (status != VA_STATUS_SUCCESS)
+  {
+    CLog::Log(LOGERROR, "CVaapiRenderPicture::{} - vaExportSurfaceHandle failed: {} ({})",
+              __FUNCTION__, vaErrorStr(status), status);
+    return false;
+  }
+
+  const auto& layer = surface.layers[0];
+  bool supported = surface.num_objects <= AV_DRM_MAX_PLANES && surface.num_layers == 1 &&
+                   layer.num_planes <= AV_DRM_MAX_PLANES;
+  for (uint32_t plane = 0; supported && plane < layer.num_planes; plane++)
+    supported = layer.object_index[plane] < surface.num_objects;
+
+  if (!supported)
+  {
+    CLog::Log(LOGERROR,
+              "CVaapiRenderPicture::{} - unsupported export: {} objects, {} layers, {} planes",
+              __FUNCTION__, surface.num_objects, surface.num_layers, layer.num_planes);
+    for (uint32_t object = 0; object < surface.num_objects; object++)
+      close(surface.objects[object].fd);
+    return false;
+  }
+
+  m_descriptor = {};
+  m_descriptor.nb_objects = static_cast<int>(surface.num_objects);
+  for (uint32_t object = 0; object < surface.num_objects; object++)
+  {
+    m_descriptor.objects[object].fd = surface.objects[object].fd;
+    m_descriptor.objects[object].size = surface.objects[object].size;
+    m_descriptor.objects[object].format_modifier = surface.objects[object].drm_format_modifier;
+  }
+
+  m_descriptor.nb_layers = 1;
+  AVDRMLayerDescriptor& drmLayer = m_descriptor.layers[0];
+  drmLayer.format = layer.drm_format;
+  drmLayer.nb_planes = static_cast<int>(layer.num_planes);
+  for (uint32_t plane = 0; plane < layer.num_planes; plane++)
+  {
+    drmLayer.planes[plane].object_index = static_cast<int>(layer.object_index[plane]);
+    drmLayer.planes[plane].offset = layer.offset[plane];
+    drmLayer.planes[plane].pitch = layer.pitch[plane];
+  }
+
+  m_exported = true;
+  return true;
+}
+
+void CVaapiRenderPicture::CloseDescriptor()
+{
+  std::unique_lock lock(m_descriptorLock);
+  if (!m_exported)
+    return;
+
+  for (int object = 0; object < m_descriptor.nb_objects; object++)
+    close(m_descriptor.objects[object].fd);
+
+  m_descriptor = {};
+  m_exported = false;
 }
 
 //-----------------------------------------------------------------------------
@@ -2303,12 +2395,14 @@ CVaapiRenderPicture* COutput::ProcessPicture(CVaapiProcessedPicture &pic)
     m_bufferPool->processedPicsAway.push_back(pic);
     retPic->procPic = pic;
     retPic->vadsp = m_config.dpy;
+    retPic->SetFormat(AV_PIX_FMT_DRM_PRIME);
   }
   else
   {
     av_frame_move_ref(retPic->avFrame, pic.frame);
     pic.source->ClearRef(pic);
     retPic->procPic.videoSurface = VA_INVALID_ID;
+    retPic->SetFormat(AV_PIX_FMT_NV12);
   }
 
   retPic->DVDPic.dts = DVD_NOPTS_VALUE;
@@ -2353,6 +2447,7 @@ void COutput::ProcessReturnPicture(CVaapiRenderPicture *pic)
   if (pic->avFrame)
     av_frame_unref(pic->avFrame);
 
+  pic->CloseDescriptor();
   ProcessReturnProcPicture(pic->procPic.id);
   pic->valid = false;
 }
