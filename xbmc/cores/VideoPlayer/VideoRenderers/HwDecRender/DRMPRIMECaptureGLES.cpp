@@ -9,7 +9,7 @@
 #include "DRMPRIMECaptureGLES.h"
 
 #include "DRMPRIMEEGL.h"
-#include "RendererDRMPRIMEGLES.h"
+#include "RendererDRMPRIMEEGLGLES.h"
 #include "ServiceBroker.h"
 #include "cores/VideoPlayer/DVDCodecs/Video/DVDVideoCodec.h"
 #include "rendering/MatrixGL.h"
@@ -110,7 +110,7 @@ bool CaptureDRMPRIMEVideo(CVideoBufferDRMPRIME* buffer,
                             {static_cast<float>(width), 0.0f},
                             {static_cast<float>(width), static_cast<float>(height)},
                             {0.0f, static_cast<float>(height)}};
-    CRendererDRMPRIMEGLES::DrawTexture(*renderSystem, texture.GetTexture(), dest);
+    CRendererDRMPRIMEEGLGLES::DrawTexture(*renderSystem, texture.GetTexture(), dest);
 
     glMatrixProject.PopLoad();
     glMatrixModview.PopLoad();

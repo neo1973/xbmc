@@ -46,10 +46,9 @@ protected:
 
 /*
  * CDRMPRIMETextureYUV: import a DRMPRIME dma-buf as separate per-plane
- * GL_TEXTURE_2D textures. Used by the CRendererDRMPRIMEEGL renderers, and by
- * the limited-range render path on CRendererDRMPRIMEGLES so the YUV->RGB matrix can be applied in a
- * standard BaseYUV2RGBGLSLShader instead of being baked in by the OES
- * external sampler's full-range-only Mesa matrix.
+ * GL_TEXTURE_2D textures. Used by the CRendererDRMPRIMEEGL renderers so the
+ * YUV->RGB matrix can be applied in a standard BaseYUV2RGBGLSLShader instead
+ * of being baked in by the OES external sampler's full-range-only Mesa matrix.
  *
  * Supports a fixed set of source DRM fourccs (NV12 / P010 / P012 / P016 /
  * YUV420, packed Y210 / Y212 / Y216 / AYUV / XYUV / Y410 / Y412 / Y416).

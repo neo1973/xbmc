@@ -25,6 +25,8 @@ class CEGLFence;
 } // namespace UTILS
 } // namespace KODI
 
+class CRenderSystemGLES;
+
 class CRendererDRMPRIMEEGLGLES : public CLinuxRendererGLES
 {
 public:
@@ -34,12 +36,20 @@ public:
   static CBaseRenderer* Create(CVideoBuffer* buffer);
   static void Register(EGLDisplay eglDisplay);
 
+  //! \brief Draw an external image texture as a quad at dest (4 points, full-frame texcoords).
+  static void DrawTexture(CRenderSystemGLES& renderSystem, GLuint texture, const CPoint dest[4]);
+
   bool Configure(const VideoPicture& picture, float fps, unsigned int orientation) override;
 
   // Player functions
+  void AddVideoPicture(const VideoPicture& picture, int index) override;
   bool ConfigChanged(const VideoPicture& picture) override;
   void ReleaseBuffer(int idx) override;
   bool NeedBuffer(int idx) override;
+
+  // Feature support
+  bool Supports(ERENDERFEATURE feature) const override;
+  bool Supports(ESCALINGMETHOD method) const override;
 
 protected:
   bool LoadShadersHook() override;
@@ -54,8 +64,11 @@ protected:
   EShaderFormat GetShaderFormat() override;
 
   bool m_isDmaBuf = true;
+  // the driver converts the whole buffer to RGB as a GL_TEXTURE_EXTERNAL_OES texture
+  bool m_isExternal = false;
   bool m_nv12Allocated[NUM_BUFFERS]{};
   uint32_t m_fourcc{0};
+  uint64_t m_modifier{DRM_FORMAT_MOD_INVALID};
   CDRMPRIMETexturePool m_texturePool;
   std::array<CDRMPRIMETextureYUV*, NUM_BUFFERS> m_textures{};
   std::array<std::unique_ptr<KODI::UTILS::EGL::CEGLFence>, NUM_BUFFERS> m_fences;

@@ -9,9 +9,16 @@
 #include "RendererDRMPRIMEEGLGLES.h"
 
 #include "../RenderFactory.h"
+#include "ServiceBroker.h"
 #include "cores/VideoPlayer/Buffers/VideoBufferDRMPRIME.h"
+#include "rendering/gles/RenderSystemGLES.h"
+#include "settings/Settings.h"
+#include "settings/SettingsComponent.h"
 #include "utils/EGLFence.h"
+#include "utils/EGLImage.h"
 #include "utils/GLUtils.h"
+#include "utils/log.h"
+#include "windowing/WinSystem.h"
 
 #include <memory>
 
@@ -30,16 +37,23 @@ bool IsSystemMemoryPicture(CVideoBufferDRMPRIME& buffer)
   return !buffer.IsValid() && buffer.GetFormat() == AV_PIX_FMT_NV12;
 }
 
-uint32_t GetLayerFourcc(CVideoBufferDRMPRIME& buffer)
+struct LayerFormat
+{
+  uint32_t fourcc{0};
+  uint64_t modifier{DRM_FORMAT_MOD_INVALID};
+};
+
+LayerFormat GetLayerFormat(CVideoBufferDRMPRIME& buffer)
 {
   if (!buffer.AcquireDescriptor())
-    return 0;
+    return {};
 
+  LayerFormat format;
   const AVDRMFrameDescriptor* descriptor = buffer.GetDescriptor();
-  const uint32_t fourcc =
-      descriptor && descriptor->nb_layers == 1 ? descriptor->layers[0].format : 0;
+  if (descriptor && descriptor->nb_layers == 1)
+    format = {descriptor->layers[0].format, descriptor->objects[0].format_modifier};
   buffer.ReleaseDescriptor();
-  return fourcc;
+  return format;
 }
 
 EShaderFormat GetShaderFormatForFourcc(uint32_t fourcc)
@@ -134,6 +148,20 @@ bool CanImportPlanes(CVideoBufferDRMPRIME& buffer, EGLDisplay eglDisplay)
   return result;
 }
 
+// whether EGL takes the whole buffer as one external image
+bool CanImportExternal(EGLDisplay eglDisplay, const LayerFormat& format)
+{
+  if (!format.fourcc)
+    return false;
+
+#if defined(EGL_EXT_image_dma_buf_import_modifiers)
+  CEGLImage image{eglDisplay};
+  return image.SupportsFormatAndModifier(format.fourcc, format.modifier);
+#else
+  return true;
+#endif
+}
+
 } // namespace
 
 CBaseRenderer* CRendererDRMPRIMEEGLGLES::Create(CVideoBuffer* buffer)
@@ -142,7 +170,8 @@ CBaseRenderer* CRendererDRMPRIMEEGLGLES::Create(CVideoBuffer* buffer)
   if (!buf)
     return nullptr;
 
-  if (!IsSystemMemoryPicture(*buf) && !CanImportPlanes(*buf, m_eglDisplay))
+  if (!IsSystemMemoryPicture(*buf) && !CanImportPlanes(*buf, m_eglDisplay) &&
+      !CanImportExternal(m_eglDisplay, GetLayerFormat(*buf)))
     return nullptr;
 
   return new CRendererDRMPRIMEEGLGLES();
@@ -152,8 +181,7 @@ void CRendererDRMPRIMEEGLGLES::Register(EGLDisplay eglDisplay)
 {
   m_eglDisplay = eglDisplay;
 
-  // renderers are tried by id in alphabetical order: after the "drm_prime" plane
-  // renderer, before the "drm_prime_gles" renderer which would also accept these buffers
+  // renderers are tried by id in alphabetical order: after the "drm_prime" plane renderer
   VIDEOPLAYER::CRendererFactory::RegisterRenderer("drm_prime_egl",
                                                   CRendererDRMPRIMEEGLGLES::Create);
 }
@@ -176,10 +204,13 @@ bool CRendererDRMPRIMEEGLGLES::Configure(const VideoPicture& picture,
 {
   auto* buffer = static_cast<CVideoBufferDRMPRIME*>(picture.videoBuffer);
   m_isDmaBuf = !IsSystemMemoryPicture(*buffer);
+  m_isExternal = m_isDmaBuf && !CanImportPlanes(*buffer, m_eglDisplay);
 
   if (m_isDmaBuf)
   {
-    m_fourcc = GetLayerFourcc(*buffer);
+    const LayerFormat format = GetLayerFormat(*buffer);
+    m_fourcc = format.fourcc;
+    m_modifier = format.modifier;
 
     m_texturePool.ReleaseAll();
     m_texturePool.Init(m_eglDisplay);
@@ -189,9 +220,31 @@ bool CRendererDRMPRIMEEGLGLES::Configure(const VideoPicture& picture,
     {
       fence = std::make_unique<CEGLFence>(m_eglDisplay);
     }
+
+    if (m_isExternal && CServiceBroker::GetWinSystem()->UseLimitedColor())
+    {
+      CLog::Log(LOGERROR,
+                "RendererDRMPRIMEEGLGLES::Configure: fourcc {:#x} cannot be converted to limited "
+                "range; switching the limited colour range off so the GUI matches the video",
+                m_fourcc);
+      const auto settings = CServiceBroker::GetSettingsComponent()->GetSettings();
+      settings->SetBool(CSettings::SETTING_VIDEOSCREEN_LIMITEDRANGE, false);
+      if (settings->GetSetting("videoscreen.colorrange"))
+        settings->SetInt("videoscreen.colorrange", 0);
+    }
   }
 
   return CLinuxRendererGLES::Configure(picture, fps, orientation);
+}
+
+void CRendererDRMPRIMEEGLGLES::AddVideoPicture(const VideoPicture& picture, int index)
+{
+  // CDVDVideoCodecDRMPRIME fills its buffers at decode; CVideoBufferDMA arrives unfilled
+  auto* buffer = dynamic_cast<CVideoBufferDRMPRIME*>(picture.videoBuffer);
+  if (buffer && !dynamic_cast<CVideoBufferDRMPRIMEFFmpeg*>(buffer))
+    buffer->SetPictureParams(picture);
+
+  CLinuxRendererGLES::AddVideoPicture(picture, index);
 }
 
 bool CRendererDRMPRIMEEGLGLES::ConfigChanged(const VideoPicture& picture)
@@ -204,7 +257,11 @@ bool CRendererDRMPRIMEEGLGLES::ConfigChanged(const VideoPicture& picture)
   if (IsSystemMemoryPicture(*buffer))
     return m_isDmaBuf;
 
-  return !m_isDmaBuf || GetLayerFourcc(*buffer) != m_fourcc;
+  if (!m_isDmaBuf)
+    return true;
+
+  const LayerFormat format = GetLayerFormat(*buffer);
+  return format.fourcc != m_fourcc || format.modifier != m_modifier;
 }
 
 EShaderFormat CRendererDRMPRIMEEGLGLES::GetShaderFormat()
@@ -212,17 +269,50 @@ EShaderFormat CRendererDRMPRIMEEGLGLES::GetShaderFormat()
   if (!m_isDmaBuf)
     return SHADER_NV12;
 
+  if (m_isExternal)
+    return SHADER_RGB;
+
   return GetShaderFormatForFourcc(m_fourcc);
 }
 
 bool CRendererDRMPRIMEEGLGLES::LoadShadersHook()
 {
-  return false;
+  if (!m_isExternal)
+    return false;
+
+  // RenderHook draws with the GUI's external image shader
+  ReleaseShaders();
+  m_renderMethod = RENDER_CUSTOM;
+  return true;
 }
 
-bool CRendererDRMPRIMEEGLGLES::RenderHook(int idx)
+bool CRendererDRMPRIMEEGLGLES::RenderHook(int index)
 {
-  return false;
+  if (!m_isExternal)
+    return false;
+
+  DrawTexture(*m_renderSystem, m_buffers[index].fields[FIELD_FULL][0].id, m_rotatedDestCoords);
+  return true;
+}
+
+void CRendererDRMPRIMEEGLGLES::DrawTexture(CRenderSystemGLES& renderSystem,
+                                           GLuint texture,
+                                           const CPoint dest[4])
+{
+  glBindTexture(GL_TEXTURE_EXTERNAL_OES, texture);
+
+  renderSystem.EnableGUIShader(ShaderMethodGLES::SM_TEXTURE_RGBA_OES);
+
+  glUniform1f(renderSystem.GUIShaderGetDepth(), -1.0f);
+
+  // dest holds the corners of a (possibly rotated) rectangle: top left, top right, bottom right,
+  // bottom left.
+  const CRect texCoords(0.0f, 0.0f, 1.0f, 1.0f);
+  renderSystem.DrawGUIQuad(dest[0], dest[1], dest[3], &texCoords);
+
+  renderSystem.DisableGUIShader();
+
+  glBindTexture(GL_TEXTURE_EXTERNAL_OES, 0);
 }
 
 bool CRendererDRMPRIMEEGLGLES::CreateTexture(int index)
@@ -320,6 +410,16 @@ bool CRendererDRMPRIMEEGLGLES::UploadTexture(int index)
     return false;
   }
 
+  if (m_isExternal)
+  {
+    CDRMPRIMETexture* texture = m_texturePool.GetOES(buffer);
+    if (!texture)
+      return false;
+
+    buf.fields[FIELD_FULL][0].id = texture->GetTexture();
+    return true;
+  }
+
   m_textures[index] = m_texturePool.GetYUV(buffer, m_textures);
   if (!m_textures[index])
     return false;
@@ -403,4 +503,30 @@ void CRendererDRMPRIMEEGLGLES::ReleaseBuffer(int index)
     m_textures[index] = nullptr;
 
   CLinuxRendererGLES::ReleaseBuffer(index);
+}
+
+bool CRendererDRMPRIMEEGLGLES::Supports(ERENDERFEATURE feature) const
+{
+  if (!m_isExternal)
+    return CLinuxRendererGLES::Supports(feature);
+
+  switch (feature)
+  {
+    case RENDERFEATURE_STRETCH:
+    case RENDERFEATURE_ZOOM:
+    case RENDERFEATURE_VERTICAL_SHIFT:
+    case RENDERFEATURE_PIXEL_RATIO:
+    case RENDERFEATURE_ROTATION:
+      return true;
+    default:
+      return false;
+  }
+}
+
+bool CRendererDRMPRIMEEGLGLES::Supports(ESCALINGMETHOD method) const
+{
+  if (!m_isExternal)
+    return CLinuxRendererGLES::Supports(method);
+
+  return method == VS_SCALINGMETHOD_LINEAR || method == VS_SCALINGMETHOD_AUTO;
 }

@@ -27,7 +27,7 @@ struct CaptureResult;
 //! The video is on a DRM plane, not in the framebuffer, so it is imported as a
 //! GL_TEXTURE_EXTERNAL_OES texture (the driver does YUV-to-RGB and detile),
 //! drawn full-frame into a private FBO at the requested size and depth with
-//! CRendererDRMPRIMEGLES::DrawTexture, read back, and tagged with the source
+//! CRendererDRMPRIMEEGLGLES::DrawTexture, read back, and tagged with the source
 //! colorimetry. Render thread only, GL context current. GLES only; returns
 //! false on any failure.
 bool CaptureDRMPRIMEVideo(CVideoBufferDRMPRIME* buffer,
