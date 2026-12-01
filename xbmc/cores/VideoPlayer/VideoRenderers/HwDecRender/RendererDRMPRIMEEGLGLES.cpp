@@ -367,18 +367,19 @@ bool CRendererDRMPRIMEEGLGLES::UploadTexture(int index)
 void CRendererDRMPRIMEEGLGLES::AfterRenderHook(int index)
 {
   if (m_fences[index])
-  {
     m_fences[index]->DestroyFence();
-    m_fences[index]->CreateFence();
-  }
 }
 
 bool CRendererDRMPRIMEEGLGLES::NeedBuffer(int index)
 {
-  if (m_fences[index])
-    return !m_fences[index]->IsSignaled();
+  if (!m_fences[index])
+    return false;
 
-  return false;
+  // Creating a fence flushes, which must not happen before eglSwapBuffers; this runs between frames
+  if (!m_fences[index]->HasFence())
+    m_fences[index]->CreateFence();
+
+  return !m_fences[index]->IsSignaled();
 }
 
 void CRendererDRMPRIMEEGLGLES::ReleaseBuffer(int index)
