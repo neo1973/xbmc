@@ -11,6 +11,7 @@
 #include "cores/VideoPlayer/Buffers/DmaBufIdentityCache.h"
 #include "cores/VideoPlayer/Interface/StreamInfo.h"
 #include "windowing/gbm/VideoLayerBridge.h"
+#include "windowing/gbm/drm/DRMAtomic.h"
 
 #include "platform/posix/utils/FileHandle.h"
 
@@ -18,18 +19,8 @@
 
 #include <drm_mode.h>
 
-namespace KODI
-{
-namespace WINDOWING
-{
-namespace GBM
-{
-class CDRMAtomic;
-}
-} // namespace WINDOWING
-} // namespace KODI
-
 class CVideoBufferDRMPRIME;
+struct gbm_bo;
 
 class CVideoLayerBridgeDRMPRIME : public KODI::WINDOWING::GBM::CVideoLayerBridge
 {
@@ -41,6 +32,8 @@ public:
   virtual void Configure(CVideoBufferDRMPRIME* buffer);
   virtual void SetVideoPlane(CVideoBufferDRMPRIME* buffer, const CRect& destRect);
   virtual void UpdateVideoPlane();
+  //! \brief Whether the video plane can show the buffer at destRect; nothing is committed.
+  bool TestVideoPlane(gbm_bo* guiBuffer, CVideoBufferDRMPRIME* buffer, const CRect& destRect);
 
 protected:
   std::shared_ptr<KODI::WINDOWING::GBM::CDRMAtomic> m_DRM;
@@ -52,6 +45,11 @@ private:
   //! \brief Convert the buffer's descriptor to a framebuffer; 0 on failure.
   uint32_t CreateFramebuffer(CVideoBufferDRMPRIME* buffer);
   int GetFramebufferFd() const;
+  bool AddVideoPlaneProperties(const KODI::WINDOWING::GBM::CDRMAtomic::PropertyAdder& addProperty,
+                               KODI::WINDOWING::GBM::CDRMPlane* plane,
+                               uint32_t fbId,
+                               CVideoBufferDRMPRIME* buffer,
+                               const CRect& destRect) const;
 
   static constexpr size_t MAX_FB_CACHE = 32;
 
