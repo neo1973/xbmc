@@ -65,12 +65,7 @@ public:
   GLuint GetTextureVU() override;
   CSizeInt GetTextureSize() override;
 
-  // Probe every importable VA fourcc the renderer cares about and Add()
-  // each successful one to caps.
-  static void TestInteropFormats(VADisplay vaDpy, EGLDisplay eglDisplay, CCapabilities& caps);
-
 private:
-  static bool TestEsh(VADisplay vaDpy, EGLDisplay eglDisplay, std::uint32_t rtFormat, std::int32_t pixelFormat);
 
   struct MappedTexture
   {

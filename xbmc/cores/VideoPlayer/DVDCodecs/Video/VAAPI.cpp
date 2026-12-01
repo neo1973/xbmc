@@ -13,6 +13,7 @@
 #include "cores/VideoPlayer/DVDCodecs/DVDFactoryCodec.h"
 #include "cores/VideoPlayer/Interface/TimingConstants.h"
 #include "cores/VideoPlayer/Process/ProcessInfo.h"
+#include "cores/VideoPlayer/VideoRenderers/HwDecRender/DRMPRIMEEGL.h"
 #include "settings/Settings.h"
 #include "settings/SettingsComponent.h"
 #include "settings/lib/Setting.h"
@@ -27,9 +28,8 @@
 #include <mutex>
 #include <optional>
 
-#include <unistd.h>
-
 #include <drm_fourcc.h>
+#include <unistd.h>
 #include <va/va_drm.h>
 #include <va/va_drmcommon.h>
 
@@ -53,6 +53,81 @@ extern "C" {
 
 using namespace VAAPI;
 using namespace std::chrono_literals;
+
+namespace
+{
+
+// the composed-layers export as a DRM PRIME descriptor; false if it doesn't fit one
+bool ToDrmDescriptor(const VADRMPRIMESurfaceDescriptor& surface, AVDRMFrameDescriptor& descriptor)
+{
+  const auto& layer = surface.layers[0];
+  bool supported = surface.num_objects <= AV_DRM_MAX_PLANES && surface.num_layers == 1 &&
+                   layer.num_planes <= AV_DRM_MAX_PLANES;
+  for (uint32_t plane = 0; supported && plane < layer.num_planes; plane++)
+    supported = layer.object_index[plane] < surface.num_objects;
+  if (!supported)
+    return false;
+
+  descriptor = {};
+  descriptor.nb_objects = static_cast<int>(surface.num_objects);
+  for (uint32_t object = 0; object < surface.num_objects; object++)
+  {
+    descriptor.objects[object].fd = surface.objects[object].fd;
+    descriptor.objects[object].size = surface.objects[object].size;
+    descriptor.objects[object].format_modifier = surface.objects[object].drm_format_modifier;
+  }
+
+  descriptor.nb_layers = 1;
+  AVDRMLayerDescriptor& drmLayer = descriptor.layers[0];
+  drmLayer.format = layer.drm_format;
+  drmLayer.nb_planes = static_cast<int>(layer.num_planes);
+  for (uint32_t plane = 0; plane < layer.num_planes; plane++)
+  {
+    drmLayer.planes[plane].object_index = static_cast<int>(layer.object_index[plane]);
+    drmLayer.planes[plane].offset = layer.offset[plane];
+    drmLayer.planes[plane].pitch = layer.pitch[plane];
+  }
+
+  return true;
+}
+
+// whether EGL imports a surface of the format the way the renderer does
+bool TestInterop(VADisplay vaDpy, EGLDisplay eglDisplay, uint32_t rtFormat, int32_t pixelFormat)
+{
+  constexpr int width = 1920;
+  constexpr int height = 1080;
+
+  VASurfaceAttrib attribs = {};
+  attribs.flags = VA_SURFACE_ATTRIB_SETTABLE;
+  attribs.type = VASurfaceAttribPixelFormat;
+  attribs.value.type = VAGenericValueTypeInteger;
+  attribs.value.value.i = pixelFormat;
+
+  VASurfaceID surface;
+  if (vaCreateSurfaces(vaDpy, rtFormat, width, height, &surface, 1, &attribs, 1) !=
+      VA_STATUS_SUCCESS)
+    return false;
+
+  bool result = false;
+
+  VADRMPRIMESurfaceDescriptor drmPrimeSurface;
+  if (vaExportSurfaceHandle(vaDpy, surface, VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2,
+                            VA_EXPORT_SURFACE_READ_ONLY | VA_EXPORT_SURFACE_COMPOSED_LAYERS,
+                            &drmPrimeSurface) == VA_STATUS_SUCCESS)
+  {
+    AVDRMFrameDescriptor descriptor;
+    result = ToDrmDescriptor(drmPrimeSurface, descriptor) &&
+             CDRMPRIMETextureYUV::TestImport(eglDisplay, descriptor, width, height);
+
+    for (uint32_t object = 0; object < drmPrimeSurface.num_objects; object++)
+      close(drmPrimeSurface.objects[object].fd);
+  }
+
+  vaDestroySurfaces(vaDpy, &surface, 1);
+  return result;
+}
+
+} // namespace
 
 #define NUM_RENDER_PICS 7
 
@@ -1395,6 +1470,36 @@ IHardwareDecoder* CDecoder::Create(CDVDStreamInfo &hint, CProcessInfo &processIn
   return nullptr;
 }
 
+void CDecoder::TestInteropFormats(VADisplay vaDpy, void* eglDisplay, bool& general, bool& deepColor)
+{
+  general = deepColor = false;
+
+  int majorVersion, minorVersion;
+  if (vaInitialize(vaDpy, &majorVersion, &minorVersion) != VA_STATUS_SUCCESS)
+  {
+    vaTerminate(vaDpy);
+    return;
+  }
+
+  // if the baseline 8-bit 4:2:0 surface doesn't import, no other format will
+  const auto display = static_cast<EGLDisplay>(eglDisplay);
+  if (TestInterop(vaDpy, display, VA_RT_FORMAT_YUV420, VA_FOURCC_NV12))
+  {
+    for (const auto& fmt : kVaFormatTable)
+    {
+      if (TestInterop(vaDpy, display, fmt.vaRtFormat, fmt.vaFourcc))
+        m_capFormats.Add(fmt.pixFmt);
+    }
+  }
+
+  CLog::Log(LOGDEBUG, "VAAPI EGL interop: {}", m_capFormats.ToString());
+
+  general = m_capFormats.Supports(AV_PIX_FMT_NV12);
+  deepColor = m_capFormats.Supports(AV_PIX_FMT_P010);
+
+  vaTerminate(vaDpy);
+}
+
 void CDecoder::Register(IVaapiWinSystem* winSystem, bool /*deepColor*/)
 {
   m_pWinSystem = winSystem;
@@ -1672,40 +1777,14 @@ bool CVaapiRenderPicture::AcquireDescriptor()
     return false;
   }
 
-  const auto& layer = surface.layers[0];
-  bool supported = surface.num_objects <= AV_DRM_MAX_PLANES && surface.num_layers == 1 &&
-                   layer.num_planes <= AV_DRM_MAX_PLANES;
-  for (uint32_t plane = 0; supported && plane < layer.num_planes; plane++)
-    supported = layer.object_index[plane] < surface.num_objects;
-
-  if (!supported)
+  if (!ToDrmDescriptor(surface, m_descriptor))
   {
     CLog::Log(LOGERROR,
               "CVaapiRenderPicture::{} - unsupported export: {} objects, {} layers, {} planes",
-              __FUNCTION__, surface.num_objects, surface.num_layers, layer.num_planes);
+              __FUNCTION__, surface.num_objects, surface.num_layers, surface.layers[0].num_planes);
     for (uint32_t object = 0; object < surface.num_objects; object++)
       close(surface.objects[object].fd);
     return false;
-  }
-
-  m_descriptor = {};
-  m_descriptor.nb_objects = static_cast<int>(surface.num_objects);
-  for (uint32_t object = 0; object < surface.num_objects; object++)
-  {
-    m_descriptor.objects[object].fd = surface.objects[object].fd;
-    m_descriptor.objects[object].size = surface.objects[object].size;
-    m_descriptor.objects[object].format_modifier = surface.objects[object].drm_format_modifier;
-  }
-
-  m_descriptor.nb_layers = 1;
-  AVDRMLayerDescriptor& drmLayer = m_descriptor.layers[0];
-  drmLayer.format = layer.drm_format;
-  drmLayer.nb_planes = static_cast<int>(layer.num_planes);
-  for (uint32_t plane = 0; plane < layer.num_planes; plane++)
-  {
-    drmLayer.planes[plane].object_index = static_cast<int>(layer.object_index[plane]);
-    drmLayer.planes[plane].offset = layer.offset[plane];
-    drmLayer.planes[plane].pitch = layer.pitch[plane];
   }
 
   m_exported = true;

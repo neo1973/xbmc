@@ -39,27 +39,7 @@ void CRendererVAAPIGLES::Register(IVaapiWinSystem* winSystem,
                                   bool& general,
                                   bool& deepColor)
 {
-  general = deepColor = false;
-
-  int major_version, minor_version;
-  if (vaInitialize(vaDpy, &major_version, &minor_version) != VA_STATUS_SUCCESS)
-  {
-    vaTerminate(vaDpy);
-    return;
-  }
-
-  // Probe importable surface formats via vaExportSurfaceHandle.
-  CCapabilities& caps = CDecoder::GetCaps();
-  CVaapi2Texture::TestInteropFormats(vaDpy, eglDisplay, caps);
-
-  CLog::Log(LOGDEBUG, "VAAPI EGL interop: {}", caps.ToString());
-
-  // Bool out-params are views over caps for the OptionalsReg / WinSystem
-  // boundary that still expresses capability as the general/deepColor pair.
-  general = caps.Supports(AV_PIX_FMT_NV12);
-  deepColor = caps.Supports(AV_PIX_FMT_P010);
-
-  vaTerminate(vaDpy);
+  CDecoder::TestInteropFormats(vaDpy, eglDisplay, general, deepColor);
 
   if (general)
   {

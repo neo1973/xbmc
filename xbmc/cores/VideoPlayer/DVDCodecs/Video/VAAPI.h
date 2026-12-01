@@ -513,9 +513,9 @@ inline constexpr VaFormatEntry kVaFormatTable[] = {
  * vocabulary used elsewhere in Kodi's codec and renderer code. Internally
  * the AVPixelFormat is mapped to its VA fourcc via kVaFormatTable.
  *
- * Populated at startup by the probe layer (CVaapi2Texture::TestInteropFormats),
- * which iterates kVaFormatTable and Adds each fourcc that passes a round-trip
- * import test. Queried by the decoder when picking a VA profile.
+ * Populated at startup by CDecoder::TestInteropFormats, which iterates
+ * kVaFormatTable and Adds each fourcc that passes a round-trip import test.
+ * Queried by the decoder when picking a VA profile.
  */
 class CCapabilities
 {
@@ -591,8 +591,14 @@ public:
 
   static IHardwareDecoder* Create(CDVDStreamInfo &hint, CProcessInfo &processInfo, AVPixelFormat fmt);
   static void Register(IVaapiWinSystem *winSystem, bool deepColor);
+  /*!
+   * \brief Find the surface formats the DRM PRIME EGL import takes and store them in GetCaps().
+   * \param general Whether 8-bit 4:2:0 surfaces import.
+   * \param deepColor Whether 10-bit 4:2:0 surfaces import.
+   */
+  static void TestInteropFormats(VADisplay vaDpy, void* eglDisplay, bool& general, bool& deepColor);
 
-  // Importable surface caps. Populated by the renderer probe before
+  // Importable surface caps. Populated by TestInteropFormats before
   // CDecoder::Register runs; read by CDecoder::Open profile dispatch.
   static CCapabilities& GetCaps() { return m_capFormats; }
 

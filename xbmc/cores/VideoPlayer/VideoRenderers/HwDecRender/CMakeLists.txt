@@ -20,6 +20,14 @@ if(TARGET ${APP_NAME_LC}::VAAPI)
   endif()
 endif()
 
+# shared by the DRM PRIME renderers and the VAAPI interop probe
+if(TARGET ${APP_NAME_LC}::EGL AND
+   ("gbm" IN_LIST CORE_PLATFORM_NAME_LC OR "wayland" IN_LIST CORE_PLATFORM_NAME_LC OR
+    TARGET ${APP_NAME_LC}::VAAPI))
+  list(APPEND SOURCES DRMPRIMEEGL.cpp)
+  list(APPEND HEADERS DRMPRIMEEGL.h)
+endif()
+
 if(TARGET ${APP_NAME_LC}::VDPAU)
   list(APPEND SOURCES RendererVDPAU.cpp
                       VdpauGL.cpp)
@@ -72,11 +80,6 @@ if("gbm" IN_LIST CORE_PLATFORM_NAME_LC OR "wayland" IN_LIST CORE_PLATFORM_NAME_L
                         DRMPRIMECaptureGLES.cpp)
     list(APPEND HEADERS RendererDRMPRIMEGLES.h
                         DRMPRIMECaptureGLES.h)
-  endif()
-
-  if(TARGET ${APP_NAME_LC}::EGL)
-    list(APPEND SOURCES DRMPRIMEEGL.cpp)
-    list(APPEND HEADERS DRMPRIMEEGL.h)
   endif()
 endif()
 

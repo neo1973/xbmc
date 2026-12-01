@@ -242,6 +242,15 @@ if("gbm" IN_LIST CORE_PLATFORM_NAME_LC OR "wayland" IN_LIST CORE_PLATFORM_NAME_L
     list(APPEND HEADERS GBMBufferObject.h)
   endif()
 
+  if(TARGET ${APP_NAME_LC}::LibDisplayInfo)
+    list(APPEND SOURCES DisplayInfo.cpp)
+    list(APPEND HEADERS DisplayInfo.h)
+  endif()
+endif()
+
+# the DRM PRIME EGL import, also used by VAAPI on x11
+if("gbm" IN_LIST CORE_PLATFORM_NAME_LC OR "wayland" IN_LIST CORE_PLATFORM_NAME_LC OR
+   TARGET ${APP_NAME_LC}::VAAPI)
   if(TARGET ${APP_NAME_LC}::EGL)
     list(APPEND SOURCES EGLImage.cpp)
     list(APPEND HEADERS EGLImage.h)
@@ -250,11 +259,6 @@ if("gbm" IN_LIST CORE_PLATFORM_NAME_LC OR "wayland" IN_LIST CORE_PLATFORM_NAME_L
   if(TARGET ${APP_NAME_LC}::LibDRM)
     list(APPEND SOURCES DRMHelpers.cpp)
     list(APPEND HEADERS DRMHelpers.h)
-  endif()
-
-  if(TARGET ${APP_NAME_LC}::LibDisplayInfo)
-    list(APPEND SOURCES DisplayInfo.cpp)
-    list(APPEND HEADERS DisplayInfo.h)
   endif()
 endif()
 
