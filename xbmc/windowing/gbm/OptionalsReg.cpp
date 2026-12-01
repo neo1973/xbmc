@@ -16,10 +16,10 @@
 
 #include <va/va_drm.h>
 #if defined(HAS_GL)
-#include "cores/VideoPlayer/VideoRenderers/HwDecRender/RendererVAAPIGL.h"
+#include "cores/VideoPlayer/VideoRenderers/HwDecRender/RendererDRMPRIMEEGLGL.h"
 #endif
 #if defined(HAS_GLES)
-#include "cores/VideoPlayer/VideoRenderers/HwDecRender/RendererVAAPIGLES.h"
+#include "cores/VideoPlayer/VideoRenderers/HwDecRender/RendererDRMPRIMEEGLGLES.h"
 #endif
 
 namespace KODI
@@ -73,16 +73,18 @@ void VAAPIRegister(CVaapiProxy* winSystem, bool deepColor)
 #if defined(HAS_GL)
 void VAAPIRegisterRenderGL(CVaapiProxy* winSystem, bool& general, bool& deepColor)
 {
-  CRendererVAAPIGL::Register(winSystem, winSystem->vaDpy, winSystem->eglDisplay, general,
-                             deepColor);
+  VAAPI::CDecoder::TestInteropFormats(winSystem->vaDpy, winSystem->eglDisplay, general, deepColor);
+  if (general)
+    CRendererDRMPRIMEEGLGL::Register(winSystem->eglDisplay);
 }
 #endif
 
 #if defined(HAS_GLES)
 void VAAPIRegisterRenderGLES(CVaapiProxy* winSystem, bool& general, bool& deepColor)
 {
-  CRendererVAAPIGLES::Register(winSystem, winSystem->vaDpy, winSystem->eglDisplay, general,
-                               deepColor);
+  VAAPI::CDecoder::TestInteropFormats(winSystem->vaDpy, winSystem->eglDisplay, general, deepColor);
+  if (general)
+    CRendererDRMPRIMEEGLGLES::Register(winSystem->eglDisplay);
 }
 #endif
 } // namespace GBM

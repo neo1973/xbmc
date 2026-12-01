@@ -203,9 +203,7 @@ struct CVaapiConfig
   VAConfigAttrib attrib;
   CProcessInfo* processInfo;
   int bitDepth;
-  // VA fourcc requested for the surface pool. Carried through to processed
-  // pictures so the renderer can pick its sampling path per-fourcc without
-  // re-inspecting the surface.
+  // VA fourcc requested for the surface pool
   std::int32_t pixelFormat{};
   // owned by CDecoder; a plain pointer as the config is passed as a raw message payload
   CVaapiDeintLabelGate* deintLabelGate{nullptr};
@@ -253,7 +251,6 @@ struct CVaapiProcessedPicture
     id = rhs.id;
     source = rhs.source;
     crop = rhs.crop;
-    fourcc = rhs.fourcc;
     return *this;
   };
 
@@ -263,9 +260,6 @@ struct CVaapiProcessedPicture
   int id;
   CPostproc *source = nullptr;
   bool crop = false;
-  // VA fourcc of the underlying surface. Set by COutput from
-  // CVaapiConfig::pixelFormat.
-  std::int32_t fourcc{};
 };
 
 class CVaapiRenderPicture : public CVideoBufferDRMPRIME

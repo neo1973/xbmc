@@ -8,29 +8,24 @@
 
 #pragma once
 
-#include "VaapiEGL.h"
+#include "DRMPRIMEEGL.h"
 #include "cores/VideoPlayer/VideoRenderers/LinuxRendererGL.h"
 
-#include <memory>
+#include <array>
 
-namespace VAAPI
-{
-class IVaapiWinSystem;
-}
-
-class CRendererVAAPIGL : public CLinuxRendererGL
+class CRendererDRMPRIMEEGLGL : public CLinuxRendererGL
 {
 public:
-  CRendererVAAPIGL();
-  ~CRendererVAAPIGL() override;
+  CRendererDRMPRIMEEGLGL();
+  ~CRendererDRMPRIMEEGLGL() override;
 
-  static CBaseRenderer* Create(CVideoBuffer *buffer);
-  static void Register(VAAPI::IVaapiWinSystem *winSystem, VADisplay vaDpy, EGLDisplay eglDisplay, bool &general, bool &deepColor);
+  static CBaseRenderer* Create(CVideoBuffer* buffer);
+  static void Register(EGLDisplay eglDisplay);
 
-  bool Configure(const VideoPicture &picture, float fps, unsigned int orientation) override;
+  bool Configure(const VideoPicture& picture, float fps, unsigned int orientation) override;
 
   // Player functions
-  bool ConfigChanged(const VideoPicture &picture) override;
+  bool ConfigChanged(const VideoPicture& picture) override;
   void ReleaseBuffer(int idx) override;
   bool NeedBuffer(int idx) override;
   bool Flush(bool saveBuffers) override;
@@ -51,9 +46,10 @@ protected:
 
   EShaderFormat GetShaderFormat() override;
 
-  bool m_isVAAPIBuffer = true;
-  VAAPI::CVaapiTexturePool m_texturePool;
-  VAAPI::CVaapiTexture* m_vaapiTextures[NUM_BUFFERS]{};
+  bool m_isDmaBuf = true;
+  uint32_t m_fourcc{0};
+  CDRMPRIMETexturePool m_texturePool;
+  std::array<CDRMPRIMETextureYUV*, NUM_BUFFERS> m_textures{};
   GLsync m_fences[NUM_BUFFERS];
-  static VAAPI::IVaapiWinSystem *m_pWinSystem;
+  static EGLDisplay m_eglDisplay;
 };

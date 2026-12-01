@@ -1720,6 +1720,13 @@ void CVaapiBufferPool::DeleteTextures(bool precleanup)
 
 void CVaapiRenderPicture::GetPlanes(uint8_t*(&planes)[YuvImage::MAX_PLANES])
 {
+  // the frame is freed when the decoder drops its pictures
+  if (!valid || !avFrame)
+  {
+    std::fill(std::begin(planes), std::end(planes), nullptr);
+    return;
+  }
+
   planes[0] = avFrame->data[0];
   planes[1] = avFrame->data[1];
   planes[2] = avFrame->data[2];
@@ -2464,10 +2471,6 @@ CVaapiRenderPicture* COutput::ProcessPicture(CVaapiProcessedPicture &pic)
   CVaapiRenderPicture *retPic;
   retPic = m_bufferPool->GetVaapi();
   retPic->DVDPic.SetParams(pic.DVDPic);
-
-  // Stamp the surface fourcc so renderers can dispatch sampling per-fourcc
-  // (NV12/P010/P012/P016 semi-planar vs YUY2/Y210 packed).
-  pic.fourcc = m_config.pixelFormat;
 
   if (!pic.source)
   {

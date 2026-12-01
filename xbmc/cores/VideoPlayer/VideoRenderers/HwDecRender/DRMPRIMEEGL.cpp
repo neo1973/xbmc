@@ -298,7 +298,7 @@ void CDRMPRIMETextureYUV::Init(EGLDisplay eglDisplay)
 // Descriptor acquire/release lifecycle and the per-plane
 // glIsTexture/glGenTextures + glBindTexture + glTexParameteri x4 +
 // UploadImage + unbind sequence are taken from CDRMPRIMETexture::Import
-// (above) and CVaapi2Texture::Import (VaapiEGL.cpp). What is new
+// (above). What is new
 // here is the per-plane DRM fourcc derivation (single-layer N-plane
 // descriptor split into N separate EGL images) and the multi-plane
 // loop. Single-layer-N-plane is the shape ffmpeg HW decoders and the

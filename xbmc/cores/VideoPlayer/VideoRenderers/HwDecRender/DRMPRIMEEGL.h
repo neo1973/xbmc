@@ -46,9 +46,8 @@ protected:
 
 /*
  * CDRMPRIMETextureYUV: import a DRMPRIME dma-buf as separate per-plane
- * GL_TEXTURE_2D textures, the same way VAAPIGLES handles VA-API surfaces
- * (see CVaapi2Texture::Import). Used by the limited-range render path on
- * CRendererDRMPRIMEGLES so the YUV->RGB matrix can be applied in a
+ * GL_TEXTURE_2D textures. Used by the CRendererDRMPRIMEEGL renderers, and by
+ * the limited-range render path on CRendererDRMPRIMEGLES so the YUV->RGB matrix can be applied in a
  * standard BaseYUV2RGBGLSLShader instead of being baked in by the OES
  * external sampler's full-range-only Mesa matrix.
  *

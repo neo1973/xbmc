@@ -17,10 +17,10 @@
 #include <va/va_x11.h>
 #include "cores/VideoPlayer/DVDCodecs/Video/VAAPI.h"
 #if defined(HAS_GL)
-#include "cores/VideoPlayer/VideoRenderers/HwDecRender/RendererVAAPIGL.h"
+#include "cores/VideoPlayer/VideoRenderers/HwDecRender/RendererDRMPRIMEEGLGL.h"
 #endif
 #if defined(HAS_GLES)
-#include "cores/VideoPlayer/VideoRenderers/HwDecRender/RendererVAAPIGLES.h"
+#include "cores/VideoPlayer/VideoRenderers/HwDecRender/RendererDRMPRIMEEGLGLES.h"
 #endif
 
 using namespace KODI::WINDOWING::X11;
@@ -72,7 +72,9 @@ void VAAPIRegisterRenderGL(CVaapiProxy* winSystem, bool& general, bool& deepColo
 {
   EGLDisplay eglDpy = winSystem->eglDisplay;
   VADisplay vaDpy = vaGetDisplay(winSystem->dpy);
-  CRendererVAAPIGL::Register(winSystem, vaDpy, eglDpy, general, deepColor);
+  VAAPI::CDecoder::TestInteropFormats(vaDpy, eglDpy, general, deepColor);
+  if (general)
+    CRendererDRMPRIMEEGLGL::Register(eglDpy);
 }
 #endif
 
@@ -81,7 +83,9 @@ void VAAPIRegisterRenderGLES(CVaapiProxy* winSystem, bool& general, bool& deepCo
 {
   EGLDisplay eglDpy = winSystem->eglDisplay;
   VADisplay vaDpy = vaGetDisplay(winSystem->dpy);
-  CRendererVAAPIGLES::Register(winSystem, vaDpy, eglDpy, general, deepColor);
+  VAAPI::CDecoder::TestInteropFormats(vaDpy, eglDpy, general, deepColor);
+  if (general)
+    CRendererDRMPRIMEEGLGLES::Register(eglDpy);
 }
 #endif
 }

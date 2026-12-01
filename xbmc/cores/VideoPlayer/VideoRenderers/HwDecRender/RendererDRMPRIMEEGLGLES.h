@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "VaapiEGL.h"
+#include "DRMPRIMEEGL.h"
 #include "cores/VideoPlayer/VideoRenderers/LinuxRendererGLES.h"
 
 #include <array>
@@ -22,27 +22,22 @@ namespace EGL
 {
 class CEGLFence;
 }
-}
-}
+} // namespace UTILS
+} // namespace KODI
 
-namespace VAAPI
-{
-class IVaapiWinSystem;
-}
-
-class CRendererVAAPIGLES : public CLinuxRendererGLES
+class CRendererDRMPRIMEEGLGLES : public CLinuxRendererGLES
 {
 public:
-  CRendererVAAPIGLES();
-  ~CRendererVAAPIGLES() override;
+  CRendererDRMPRIMEEGLGLES();
+  ~CRendererDRMPRIMEEGLGLES() override;
 
-  static CBaseRenderer* Create(CVideoBuffer *buffer);
-  static void Register(VAAPI::IVaapiWinSystem *winSystem, VADisplay vaDpy, EGLDisplay eglDisplay, bool &general, bool &deepColor);
+  static CBaseRenderer* Create(CVideoBuffer* buffer);
+  static void Register(EGLDisplay eglDisplay);
 
-  bool Configure(const VideoPicture &picture, float fps, unsigned int orientation) override;
+  bool Configure(const VideoPicture& picture, float fps, unsigned int orientation) override;
 
   // Player functions
-  bool ConfigChanged(const VideoPicture &picture) override;
+  bool ConfigChanged(const VideoPicture& picture) override;
   void ReleaseBuffer(int idx) override;
   bool NeedBuffer(int idx) override;
 
@@ -58,14 +53,11 @@ protected:
 
   EShaderFormat GetShaderFormat() override;
 
-  bool m_isVAAPIBuffer = true;
+  bool m_isDmaBuf = true;
   bool m_nv12Allocated[NUM_BUFFERS]{};
-  // VA fourcc of the surfaces being received (NV12 / P010 / P012 / P016 /
-  // YUY2 / Y210 / Y212 / Y216). Captured at Configure and read by
-  // GetShaderFormat to pick the matching sampling path.
-  std::int32_t m_vaapiFourcc{};
-  VAAPI::CVaapiTexturePool m_texturePool;
-  VAAPI::CVaapiTexture* m_vaapiTextures[NUM_BUFFERS]{};
+  uint32_t m_fourcc{0};
+  CDRMPRIMETexturePool m_texturePool;
+  std::array<CDRMPRIMETextureYUV*, NUM_BUFFERS> m_textures{};
   std::array<std::unique_ptr<KODI::UTILS::EGL::CEGLFence>, NUM_BUFFERS> m_fences;
-  static VAAPI::IVaapiWinSystem *m_pWinSystem;
+  static EGLDisplay m_eglDisplay;
 };

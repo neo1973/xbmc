@@ -458,7 +458,7 @@ void CRendererDRMPRIMEGLES::Render(unsigned int flags, int index)
     // Limited-range YUV path: per-plane sampler2D + BaseYUV2RGBGLSLShader.
     // Vertex/cord array setup is taken from CLinuxRendererGLES::RenderSinglePass
     // (LinuxRendererGLES.cpp:1100-1183). The texture-unit binding pattern is
-    // taken from CRendererVAAPIGLES::UploadTexture (RendererVAAPIGLES.cpp:270-282)
+    // taken from CRendererDRMPRIMEEGLGLES::UploadTexture
     // -- specifically, the SHADER_NV12_RRG case binds the UV texture to BOTH
     // U and V samplers so .r returns U and .g returns V via the GR88 / GR1616
     // import.
