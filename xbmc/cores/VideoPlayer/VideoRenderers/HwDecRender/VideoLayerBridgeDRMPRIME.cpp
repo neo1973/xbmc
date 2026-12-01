@@ -285,6 +285,29 @@ bool CVideoLayerBridgeDRMPRIME::AddPlaneProperties(CDRMPlane* plane,
   return true;
 }
 
+bool CVideoLayerBridgeDRMPRIME::TestVideoPlane(gbm_bo* guiBuffer,
+                                               CVideoBufferDRMPRIME* buffer,
+                                               const CRect& destRect)
+{
+  if (!buffer->AcquireDescriptor())
+    return false;
+
+  const uint32_t fbId = CreateFramebuffer(buffer);
+  buffer->ReleaseDescriptor();
+  if (!fbId)
+    return false;
+
+  const int error = m_DRM->TestVideoPlane(
+      guiBuffer, GetVideoPlaneProperties(m_DRM->GetVideoPlane(), fbId, buffer, destRect));
+  if (error)
+    CLog::Log(LOGINFO, "CVideoLayerBridgeDRMPRIME::{} - video plane rejected {}x{} -> {}x{}: {}",
+              __FUNCTION__, buffer->GetWidth(), buffer->GetHeight(), destRect.Width(),
+              destRect.Height(), strerror(-error));
+
+  drmModeRmFB(m_DRM->GetFileDescriptor(), fbId);
+  return !error;
+}
+
 // a new size or place is tested once, as a refused request would fail every frame
 bool CVideoLayerBridgeDRMPRIME::PlaneAccepts(const std::pair<uint32_t, uint32_t>& size,
                                              std::span<const CDRMAtomic::Property> properties,
