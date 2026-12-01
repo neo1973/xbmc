@@ -53,6 +53,18 @@ EShaderFormat GetShaderFormatForFourcc(uint32_t fourcc)
     case DRM_FORMAT_P012:
     case DRM_FORMAT_P016:
       return SHADER_NV12_RRG;
+    // the YV12 high bit depth formats sample one channel per plane; the texture bits set the scale
+    case DRM_FORMAT_YUV420:
+#if defined(DRM_FORMAT_S010)
+    case DRM_FORMAT_S010:
+#endif
+#if defined(DRM_FORMAT_S012)
+    case DRM_FORMAT_S012:
+#endif
+#if defined(DRM_FORMAT_S016)
+    case DRM_FORMAT_S016:
+#endif
+      return SHADER_YV12_16;
 #if defined(DRM_FORMAT_Y210)
     case DRM_FORMAT_Y210:
 #endif
@@ -83,6 +95,25 @@ EShaderFormat GetShaderFormatForFourcc(uint32_t fourcc)
       return SHADER_Y412;
     default:
       return SHADER_NONE;
+  }
+}
+
+bool IsLsbAligned(uint32_t fourcc)
+{
+  switch (fourcc)
+  {
+#if defined(DRM_FORMAT_S010)
+    case DRM_FORMAT_S010:
+#endif
+#if defined(DRM_FORMAT_S012)
+    case DRM_FORMAT_S012:
+#endif
+#if defined(DRM_FORMAT_S016)
+    case DRM_FORMAT_S016:
+#endif
+      return true;
+    default:
+      return false;
   }
 }
 
@@ -309,12 +340,15 @@ bool CRendererDRMPRIMEEGLGLES::UploadTexture(int index)
   }
 
   // set textures
-  const bool semiPlanar = m_textures[index]->GetNumPlanes() > 1;
+  const int numPlanes = m_textures[index]->GetNumPlanes();
   planes[0].id = m_textures[index]->GetTexture(0);
-  planes[1].id = semiPlanar ? m_textures[index]->GetTexture(1) : 0;
-  planes[2].id = planes[1].id;
+  planes[1].id = numPlanes > 1 ? m_textures[index]->GetTexture(1) : 0;
+  planes[2].id = numPlanes > 2 ? m_textures[index]->GetTexture(2) : planes[1].id;
 
-  for (int p = 0; p < 2; p++)
+  // the S01x formats keep their samples in the low bits of each 16-bit texel
+  buf.m_srcTextureBits = IsLsbAligned(m_fourcc) ? buf.m_srcBits : 8;
+
+  for (int p = 0; p < numPlanes; p++)
   {
     glBindTexture(m_textureTarget, planes[p].id);
     glTexParameteri(m_textureTarget, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
