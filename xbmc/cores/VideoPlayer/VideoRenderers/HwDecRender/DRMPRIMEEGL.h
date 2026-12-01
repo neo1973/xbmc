@@ -50,7 +50,8 @@ protected:
  * external sampler's full-range-only Mesa matrix.
  *
  * Supports a fixed set of source DRM fourccs (NV12 / P010 / P012 / P016 /
- * YUV420). For other formats, SupportsFormat returns false and the
+ * YUV420, packed Y210 / Y212 / Y216 / AYUV / XYUV / Y410 / Y412 / Y416).
+ * For other formats, SupportsFormat returns false and the
  * caller is expected to fall back to the OES path.
  */
 class CDRMPRIMETextureYUV

@@ -171,6 +171,43 @@ bool GetPlaneLayout(uint32_t sourceFormat, PlaneLayout& layout)
       layout = {3, {DRM_FORMAT_R16, DRM_FORMAT_R16, DRM_FORMAT_R16}, {0, 1, 1}, {0, 1, 1}};
       return true;
 #endif
+#if defined(DRM_FORMAT_ABGR16161616)
+#if defined(DRM_FORMAT_Y210)
+    case DRM_FORMAT_Y210:
+#endif
+#if defined(DRM_FORMAT_Y212)
+    case DRM_FORMAT_Y212:
+#endif
+#if defined(DRM_FORMAT_Y216)
+    case DRM_FORMAT_Y216:
+#endif
+#if defined(DRM_FORMAT_Y210) || defined(DRM_FORMAT_Y212) || defined(DRM_FORMAT_Y216)
+      // Mesa imports these as a luma and a chroma plane, and only samplerExternalOES reaches the
+      // chroma one; one 16-bit RGBA texel per two pixels gives sampler2D Y0, Cb, Y1 and Cr
+      layout = {1, {DRM_FORMAT_ABGR16161616, 0, 0}, {1, 0, 0}, {0, 0, 0}};
+      return true;
+#endif
+#endif
+#if defined(DRM_FORMAT_AYUV)
+    case DRM_FORMAT_AYUV:
+#endif
+#if defined(DRM_FORMAT_XYUV8888)
+    case DRM_FORMAT_XYUV8888:
+#endif
+#if defined(DRM_FORMAT_Y410)
+    case DRM_FORMAT_Y410:
+#endif
+#if defined(DRM_FORMAT_Y412)
+    case DRM_FORMAT_Y412:
+#endif
+#if defined(DRM_FORMAT_Y416)
+    case DRM_FORMAT_Y416:
+#endif
+#if defined(DRM_FORMAT_AYUV) || defined(DRM_FORMAT_XYUV8888) || defined(DRM_FORMAT_Y410) || \
+    defined(DRM_FORMAT_Y412) || defined(DRM_FORMAT_Y416)
+      layout = {1, {sourceFormat, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+      return true;
+#endif
     default:
       return false;
   }
@@ -271,8 +308,11 @@ bool CDRMPRIMETextureYUV::Import(CVideoBufferDRMPRIME* buffer)
     AVDRMObjectDescriptor& object = descriptor->objects[plane.object_index];
 
     CEGLImage::EglAttrs attribs{};
-    attribs.width = m_texWidth >> planeLayout.planeWidthShift[i];
-    attribs.height = m_texHeight >> planeLayout.planeHeightShift[i];
+    // round up: an odd-sized frame still has a last chroma sample
+    const int widthShift = planeLayout.planeWidthShift[i];
+    const int heightShift = planeLayout.planeHeightShift[i];
+    attribs.width = (m_texWidth + (1 << widthShift) - 1) >> widthShift;
+    attribs.height = (m_texHeight + (1 << heightShift) - 1) >> heightShift;
     attribs.format = planeLayout.planeFourcc[i];
     attribs.planes[0].fd = object.fd;
     attribs.planes[0].modifier = object.format_modifier;
