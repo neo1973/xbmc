@@ -117,6 +117,23 @@ bool IsLsbAligned(uint32_t fourcc)
   }
 }
 
+// whether the per-plane import and a shader take the buffer
+bool CanImportPlanes(CVideoBufferDRMPRIME& buffer, EGLDisplay eglDisplay)
+{
+  if (!buffer.AcquireDescriptor())
+    return false;
+
+  const AVDRMFrameDescriptor* descriptor = buffer.GetDescriptor();
+  const bool result =
+      descriptor && descriptor->nb_layers == 1 &&
+      CDRMPRIMETextureYUV::SupportsFormat(descriptor->layers[0].format) &&
+      GetShaderFormatForFourcc(descriptor->layers[0].format) != SHADER_NONE &&
+      CDRMPRIMETextureYUV::TestImport(eglDisplay, *descriptor, static_cast<int>(buffer.GetWidth()),
+                                      static_cast<int>(buffer.GetHeight()));
+  buffer.ReleaseDescriptor();
+  return result;
+}
+
 } // namespace
 
 CBaseRenderer* CRendererDRMPRIMEEGLGLES::Create(CVideoBuffer* buffer)
@@ -125,12 +142,7 @@ CBaseRenderer* CRendererDRMPRIMEEGLGLES::Create(CVideoBuffer* buffer)
   if (!buf)
     return nullptr;
 
-  if (IsSystemMemoryPicture(*buf))
-    return new CRendererDRMPRIMEEGLGLES();
-
-  const uint32_t fourcc = GetLayerFourcc(*buf);
-  if (!CDRMPRIMETextureYUV::SupportsFormat(fourcc) ||
-      GetShaderFormatForFourcc(fourcc) == SHADER_NONE)
+  if (!IsSystemMemoryPicture(*buf) && !CanImportPlanes(*buf, m_eglDisplay))
     return nullptr;
 
   return new CRendererDRMPRIMEEGLGLES();

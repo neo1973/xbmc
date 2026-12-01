@@ -10,10 +10,13 @@ if(TARGET ${APP_NAME_LC}::VAAPI)
     list(APPEND SOURCES RendererDRMPRIMEEGLGL.cpp)
     list(APPEND HEADERS RendererDRMPRIMEEGLGL.h)
   endif()
-  if(TARGET ${APP_NAME_LC}::OpenGLES)
-    list(APPEND SOURCES RendererDRMPRIMEEGLGLES.cpp)
-    list(APPEND HEADERS RendererDRMPRIMEEGLGLES.h)
-  endif()
+endif()
+
+if(TARGET ${APP_NAME_LC}::OpenGLES AND
+   ("gbm" IN_LIST CORE_PLATFORM_NAME_LC OR "wayland" IN_LIST CORE_PLATFORM_NAME_LC OR
+    TARGET ${APP_NAME_LC}::VAAPI))
+  list(APPEND SOURCES RendererDRMPRIMEEGLGLES.cpp)
+  list(APPEND HEADERS RendererDRMPRIMEEGLGLES.h)
 endif()
 
 # shared by the DRM PRIME renderers and the VAAPI interop probe
