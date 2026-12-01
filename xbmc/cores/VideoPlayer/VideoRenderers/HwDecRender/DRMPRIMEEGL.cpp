@@ -216,6 +216,58 @@ bool GetPlaneLayout(uint32_t sourceFormat, PlaneLayout& layout)
   }
 }
 
+// the single-layer descriptor shape ffmpeg hardware decoders, VAAPI and the software decode to
+// dma-buf path produce, with a known plane layout
+bool GetImportLayout(const AVDRMFrameDescriptor& descriptor, PlaneLayout& layout)
+{
+  if (descriptor.nb_layers != 1)
+  {
+    CLog::Log(LOGWARNING,
+              "CDRMPRIMETextureYUV - {} layers, only single-layer descriptors supported",
+              descriptor.nb_layers);
+    return false;
+  }
+
+  const AVDRMLayerDescriptor& layer = descriptor.layers[0];
+  if (!GetPlaneLayout(layer.format, layout))
+  {
+    CLog::Log(LOGWARNING, "CDRMPRIMETextureYUV - unsupported source fourcc {:#x}", layer.format);
+    return false;
+  }
+
+  if (layer.nb_planes != layout.numPlanes)
+  {
+    CLog::Log(LOGERROR, "CDRMPRIMETextureYUV - layer has {} planes, expected {} for fourcc {:#x}",
+              layer.nb_planes, layout.numPlanes, layer.format);
+    return false;
+  }
+
+  return true;
+}
+
+CEGLImage::EglAttrs GetPlaneAttrs(const AVDRMFrameDescriptor& descriptor,
+                                  const PlaneLayout& layout,
+                                  int plane,
+                                  int width,
+                                  int height)
+{
+  const AVDRMPlaneDescriptor& drmPlane = descriptor.layers[0].planes[plane];
+  const AVDRMObjectDescriptor& object = descriptor.objects[drmPlane.object_index];
+
+  CEGLImage::EglAttrs attribs{};
+  // round up: an odd-sized frame still has a last chroma sample
+  const int widthShift = layout.planeWidthShift[plane];
+  const int heightShift = layout.planeHeightShift[plane];
+  attribs.width = (width + (1 << widthShift) - 1) >> widthShift;
+  attribs.height = (height + (1 << heightShift) - 1) >> heightShift;
+  attribs.format = layout.planeFourcc[plane];
+  attribs.planes[0].fd = object.fd;
+  attribs.planes[0].modifier = object.format_modifier;
+  attribs.planes[0].offset = static_cast<int>(drmPlane.offset);
+  attribs.planes[0].pitch = static_cast<int>(drmPlane.pitch);
+  return attribs;
+}
+
 } // namespace
 
 bool CDRMPRIMETextureYUV::SupportsFormat(uint32_t fourcc)
@@ -263,69 +315,25 @@ bool CDRMPRIMETextureYUV::Import(CVideoBufferDRMPRIME* buffer)
   }
 
   AVDRMFrameDescriptor* descriptor = buffer->GetDescriptor();
-  if (!descriptor || descriptor->nb_layers < 1)
-  {
-    buffer->ReleaseDescriptor();
-    return false;
-  }
-
-  // Only the single-layer-multi-plane descriptor shape is supported.
-  // ffmpeg HW decoders and the SW decode -> DMA path both produce this shape.
-  if (descriptor->nb_layers != 1)
-  {
-    CLog::Log(LOGWARNING,
-              "CDRMPRIMETextureYUV::{} - {} layers, only single-layer descriptors supported",
-              __FUNCTION__, descriptor->nb_layers);
-    buffer->ReleaseDescriptor();
-    return false;
-  }
-
-  AVDRMLayerDescriptor* layer = &descriptor->layers[0];
-
   PlaneLayout planeLayout;
-  if (!GetPlaneLayout(layer->format, planeLayout))
+  if (!descriptor || !GetImportLayout(*descriptor, planeLayout))
   {
-    CLog::Log(LOGWARNING, "CDRMPRIMETextureYUV::{} - unsupported source fourcc {:#x}", __FUNCTION__,
-              layer->format);
-    buffer->ReleaseDescriptor();
-    return false;
-  }
-
-  if (layer->nb_planes != planeLayout.numPlanes)
-  {
-    CLog::Log(LOGERROR,
-              "CDRMPRIMETextureYUV::{} - layer has {} planes, expected {} for fourcc {:#x}",
-              __FUNCTION__, layer->nb_planes, planeLayout.numPlanes, layer->format);
     buffer->ReleaseDescriptor();
     return false;
   }
 
   m_texWidth = buffer->GetWidth();
   m_texHeight = buffer->GetHeight();
-  m_sourceFormat = layer->format;
+  m_sourceFormat = descriptor->layers[0].format;
   m_numPlanes = planeLayout.numPlanes;
 
   for (int i = 0; i < m_numPlanes; i++)
   {
-    AVDRMPlaneDescriptor& plane = layer->planes[i];
-    AVDRMObjectDescriptor& object = descriptor->objects[plane.object_index];
-
-    CEGLImage::EglAttrs attribs{};
-    // round up: an odd-sized frame still has a last chroma sample
-    const int widthShift = planeLayout.planeWidthShift[i];
-    const int heightShift = planeLayout.planeHeightShift[i];
-    attribs.width = (m_texWidth + (1 << widthShift) - 1) >> widthShift;
-    attribs.height = (m_texHeight + (1 << heightShift) - 1) >> heightShift;
-    attribs.format = planeLayout.planeFourcc[i];
-    attribs.planes[0].fd = object.fd;
-    attribs.planes[0].modifier = object.format_modifier;
-    attribs.planes[0].offset = static_cast<int>(plane.offset);
-    attribs.planes[0].pitch = static_cast<int>(plane.pitch);
-
     if (!m_eglImages[i])
       m_eglImages[i] = std::make_unique<CEGLImage>(m_eglDisplay);
 
-    if (!m_eglImages[i]->CreateImage(attribs))
+    if (!m_eglImages[i]->CreateImage(
+            GetPlaneAttrs(*descriptor, planeLayout, i, m_texWidth, m_texHeight)))
     {
       // Roll back any planes we already imported in this Import() call.
       for (int j = 0; j < i; j++)
@@ -348,6 +356,26 @@ bool CDRMPRIMETextureYUV::Import(CVideoBufferDRMPRIME* buffer)
 
   buffer->ReleaseDescriptor();
   m_imported = true;
+  return true;
+}
+
+bool CDRMPRIMETextureYUV::TestImport(EGLDisplay eglDisplay,
+                                     const AVDRMFrameDescriptor& descriptor,
+                                     int width,
+                                     int height)
+{
+  PlaneLayout planeLayout;
+  if (!GetImportLayout(descriptor, planeLayout))
+    return false;
+
+  for (int i = 0; i < planeLayout.numPlanes; i++)
+  {
+    CEGLImage image(eglDisplay);
+    if (!image.CreateImage(GetPlaneAttrs(descriptor, planeLayout, i, width, height)))
+      return false;
+    image.DestroyImage();
+  }
+
   return true;
 }
 

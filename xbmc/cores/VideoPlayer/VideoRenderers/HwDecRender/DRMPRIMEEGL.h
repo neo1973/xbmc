@@ -79,6 +79,11 @@ public:
 
   // Returns true if the given DRM fourcc can be imported by this class.
   static bool SupportsFormat(uint32_t fourcc);
+  //! \brief Whether EGL imports the descriptor's planes; creates no GL objects.
+  static bool TestImport(EGLDisplay eglDisplay,
+                         const AVDRMFrameDescriptor& descriptor,
+                         int width,
+                         int height);
 
 protected:
   EGLDisplay m_eglDisplay{nullptr};
