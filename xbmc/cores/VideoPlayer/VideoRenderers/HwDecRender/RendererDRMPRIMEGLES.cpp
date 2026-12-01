@@ -451,7 +451,7 @@ void CRendererDRMPRIMEGLES::Render(unsigned int flags, int index)
   auto* winSystem = CServiceBroker::GetWinSystem();
   CDRMPRIMETextureYUV* yuvTexture = nullptr;
   if (m_yuvShader && winSystem && winSystem->UseLimitedColor())
-    yuvTexture = m_texturePool.GetYUV(buffer);
+    yuvTexture = m_texturePool.GetYUV(buffer, {});
 
   if (yuvTexture)
   {

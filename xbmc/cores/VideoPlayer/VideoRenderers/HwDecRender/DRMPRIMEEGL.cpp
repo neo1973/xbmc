@@ -10,10 +10,12 @@
 
 #include "utils/log.h"
 
+#include <algorithm>
 #include <memory>
 
 using namespace DRMPRIME;
 
+#if defined(HAS_GLES)
 namespace
 {
 
@@ -128,6 +130,7 @@ void CDRMPRIMETexture::Reset()
   m_eglImage->DestroyImage();
   m_imported = false;
 }
+#endif
 
 namespace
 {
@@ -169,6 +172,43 @@ bool GetPlaneLayout(uint32_t sourceFormat, PlaneLayout& layout)
 #endif
 #if defined(DRM_FORMAT_S010) || defined(DRM_FORMAT_S012) || defined(DRM_FORMAT_S016)
       layout = {3, {DRM_FORMAT_R16, DRM_FORMAT_R16, DRM_FORMAT_R16}, {0, 1, 1}, {0, 1, 1}};
+      return true;
+#endif
+#if defined(DRM_FORMAT_ABGR16161616)
+#if defined(DRM_FORMAT_Y210)
+    case DRM_FORMAT_Y210:
+#endif
+#if defined(DRM_FORMAT_Y212)
+    case DRM_FORMAT_Y212:
+#endif
+#if defined(DRM_FORMAT_Y216)
+    case DRM_FORMAT_Y216:
+#endif
+#if defined(DRM_FORMAT_Y210) || defined(DRM_FORMAT_Y212) || defined(DRM_FORMAT_Y216)
+      // Mesa imports these as a luma and a chroma plane, and only samplerExternalOES reaches the
+      // chroma one; one 16-bit RGBA texel per two pixels gives sampler2D Y0, Cb, Y1 and Cr
+      layout = {1, {DRM_FORMAT_ABGR16161616, 0, 0}, {1, 0, 0}, {0, 0, 0}};
+      return true;
+#endif
+#endif
+#if defined(DRM_FORMAT_AYUV)
+    case DRM_FORMAT_AYUV:
+#endif
+#if defined(DRM_FORMAT_XYUV8888)
+    case DRM_FORMAT_XYUV8888:
+#endif
+#if defined(DRM_FORMAT_Y410)
+    case DRM_FORMAT_Y410:
+#endif
+#if defined(DRM_FORMAT_Y412)
+    case DRM_FORMAT_Y412:
+#endif
+#if defined(DRM_FORMAT_Y416)
+    case DRM_FORMAT_Y416:
+#endif
+#if defined(DRM_FORMAT_AYUV) || defined(DRM_FORMAT_XYUV8888) || defined(DRM_FORMAT_Y410) || \
+    defined(DRM_FORMAT_Y412) || defined(DRM_FORMAT_Y416)
+      layout = {1, {sourceFormat, 0, 0}, {0, 0, 0}, {0, 0, 0}};
       return true;
 #endif
     default:
@@ -271,8 +311,11 @@ bool CDRMPRIMETextureYUV::Import(CVideoBufferDRMPRIME* buffer)
     AVDRMObjectDescriptor& object = descriptor->objects[plane.object_index];
 
     CEGLImage::EglAttrs attribs{};
-    attribs.width = m_texWidth >> planeLayout.planeWidthShift[i];
-    attribs.height = m_texHeight >> planeLayout.planeHeightShift[i];
+    // round up: an odd-sized frame still has a last chroma sample
+    const int widthShift = planeLayout.planeWidthShift[i];
+    const int heightShift = planeLayout.planeHeightShift[i];
+    attribs.width = (m_texWidth + (1 << widthShift) - 1) >> widthShift;
+    attribs.height = (m_texHeight + (1 << heightShift) - 1) >> heightShift;
     attribs.format = planeLayout.planeFourcc[i];
     attribs.planes[0].fd = object.fd;
     attribs.planes[0].modifier = object.format_modifier;
@@ -335,7 +378,7 @@ template<typename EntryVec>
 void RecycleDoomed(DRMPRIME::CDmaBufIdentityCache& cache,
                    EntryVec& entries,
                    std::vector<size_t>& freeSlots,
-                   std::initializer_list<uint32_t> protectedHandles)
+                   std::span<const uint32_t> protectedHandles)
 {
   for (uint32_t doomed : cache.Reap(protectedHandles))
   {
@@ -360,6 +403,7 @@ std::optional<DRMPRIME::DmaBufIdentity> AcquiredIdentity(CVideoBufferDRMPRIME* b
 
 } // namespace
 
+#if defined(HAS_GLES)
 CDRMPRIMETexture* CDRMPRIMETexturePool::GetOES(CVideoBufferDRMPRIME* buffer)
 {
   const auto identity = AcquiredIdentity(buffer);
@@ -397,16 +441,31 @@ CDRMPRIMETexture* CDRMPRIMETexturePool::GetOES(CVideoBufferDRMPRIME* buffer)
     m_oesCache.Insert(*identity, handle, salt);
   }
 
-  RecycleDoomed(m_oesCache, m_oesEntries, m_oesFree, {handle});
+  RecycleDoomed(m_oesCache, m_oesEntries, m_oesFree, std::span(&handle, 1));
 
   return m_oesEntries[handle - 1].get();
 }
+#endif
 
-CDRMPRIMETextureYUV* CDRMPRIMETexturePool::GetYUV(CVideoBufferDRMPRIME* buffer)
+CDRMPRIMETextureYUV* CDRMPRIMETexturePool::GetYUV(CVideoBufferDRMPRIME* buffer,
+                                                  std::span<CDRMPRIMETextureYUV* const> inUse)
 {
   const auto identity = AcquiredIdentity(buffer);
   if (!identity)
     return nullptr;
+
+  // scan the entries, not the cache: a texture whose cache entry Lookup already doomed is gone
+  // from the cache but can still be in use
+  const auto inUseHandles = [&]
+  {
+    std::vector<uint32_t> handles;
+    for (size_t slot = 0; slot < m_yuvEntries.size(); slot++)
+    {
+      if (std::ranges::find(inUse, m_yuvEntries[slot].get()) != inUse.end())
+        handles.push_back(static_cast<uint32_t>(slot) + 1);
+    }
+    return handles;
+  };
 
   uint32_t handle = m_yuvCache.Lookup(*identity);
   if (!handle)
@@ -427,28 +486,32 @@ CDRMPRIMETextureYUV* CDRMPRIMETexturePool::GetYUV(CVideoBufferDRMPRIME* buffer)
     if (!m_yuvEntries[slot]->Import(buffer))
     {
       m_yuvFree.push_back(slot);
-      RecycleDoomed(m_yuvCache, m_yuvEntries, m_yuvFree, {});
+      RecycleDoomed(m_yuvCache, m_yuvEntries, m_yuvFree, inUseHandles());
       return nullptr;
     }
     handle = static_cast<uint32_t>(slot) + 1;
     m_yuvCache.Insert(*identity, handle);
   }
 
-  RecycleDoomed(m_yuvCache, m_yuvEntries, m_yuvFree, {handle});
+  std::vector<uint32_t> protect = inUseHandles();
+  protect.push_back(handle);
+  RecycleDoomed(m_yuvCache, m_yuvEntries, m_yuvFree, protect);
 
   return m_yuvEntries[handle - 1].get();
 }
 
 void CDRMPRIMETexturePool::ReleaseAll()
 {
+#if defined(HAS_GLES)
   for (auto& entry : m_oesEntries)
     entry->Reset();
+  m_oesCache.TakeAll();
+  m_oesEntries.clear();
+  m_oesFree.clear();
+#endif
   for (auto& entry : m_yuvEntries)
     entry->Reset();
-  m_oesCache.TakeAll();
   m_yuvCache.TakeAll();
-  m_oesEntries.clear();
   m_yuvEntries.clear();
-  m_oesFree.clear();
   m_yuvFree.clear();
 }
