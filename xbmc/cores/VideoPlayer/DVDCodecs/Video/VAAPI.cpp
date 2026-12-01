@@ -1652,8 +1652,17 @@ bool CVaapiRenderPicture::AcquireDescriptor()
   if (!IsValid())
     return false;
 
+  // the decode has to be done before the buffer is shown or imported
+  VAStatus status = vaSyncSurface(vadsp, procPic.videoSurface);
+  if (status != VA_STATUS_SUCCESS)
+  {
+    CLog::Log(LOGERROR, "CVaapiRenderPicture::{} - vaSyncSurface failed: {} ({})", __FUNCTION__,
+              vaErrorStr(status), status);
+    return false;
+  }
+
   VADRMPRIMESurfaceDescriptor surface;
-  VAStatus status = vaExportSurfaceHandle(
+  status = vaExportSurfaceHandle(
       vadsp, procPic.videoSurface, VA_SURFACE_ATTRIB_MEM_TYPE_DRM_PRIME_2,
       VA_EXPORT_SURFACE_READ_ONLY | VA_EXPORT_SURFACE_COMPOSED_LAYERS, &surface);
   if (status != VA_STATUS_SUCCESS)
