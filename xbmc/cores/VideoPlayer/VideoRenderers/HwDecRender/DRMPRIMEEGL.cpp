@@ -10,6 +10,7 @@
 
 #include "utils/log.h"
 
+#include <algorithm>
 #include <memory>
 
 using namespace DRMPRIME;
@@ -377,7 +378,7 @@ template<typename EntryVec>
 void RecycleDoomed(DRMPRIME::CDmaBufIdentityCache& cache,
                    EntryVec& entries,
                    std::vector<size_t>& freeSlots,
-                   std::initializer_list<uint32_t> protectedHandles)
+                   std::span<const uint32_t> protectedHandles)
 {
   for (uint32_t doomed : cache.Reap(protectedHandles))
   {
@@ -440,17 +441,31 @@ CDRMPRIMETexture* CDRMPRIMETexturePool::GetOES(CVideoBufferDRMPRIME* buffer)
     m_oesCache.Insert(*identity, handle, salt);
   }
 
-  RecycleDoomed(m_oesCache, m_oesEntries, m_oesFree, {handle});
+  RecycleDoomed(m_oesCache, m_oesEntries, m_oesFree, std::span(&handle, 1));
 
   return m_oesEntries[handle - 1].get();
 }
 #endif
 
-CDRMPRIMETextureYUV* CDRMPRIMETexturePool::GetYUV(CVideoBufferDRMPRIME* buffer)
+CDRMPRIMETextureYUV* CDRMPRIMETexturePool::GetYUV(CVideoBufferDRMPRIME* buffer,
+                                                  std::span<CDRMPRIMETextureYUV* const> inUse)
 {
   const auto identity = AcquiredIdentity(buffer);
   if (!identity)
     return nullptr;
+
+  // scan the entries, not the cache: a texture whose cache entry Lookup already doomed is gone
+  // from the cache but can still be in use
+  const auto inUseHandles = [&]
+  {
+    std::vector<uint32_t> handles;
+    for (size_t slot = 0; slot < m_yuvEntries.size(); slot++)
+    {
+      if (std::ranges::find(inUse, m_yuvEntries[slot].get()) != inUse.end())
+        handles.push_back(static_cast<uint32_t>(slot) + 1);
+    }
+    return handles;
+  };
 
   uint32_t handle = m_yuvCache.Lookup(*identity);
   if (!handle)
@@ -471,14 +486,16 @@ CDRMPRIMETextureYUV* CDRMPRIMETexturePool::GetYUV(CVideoBufferDRMPRIME* buffer)
     if (!m_yuvEntries[slot]->Import(buffer))
     {
       m_yuvFree.push_back(slot);
-      RecycleDoomed(m_yuvCache, m_yuvEntries, m_yuvFree, {});
+      RecycleDoomed(m_yuvCache, m_yuvEntries, m_yuvFree, inUseHandles());
       return nullptr;
     }
     handle = static_cast<uint32_t>(slot) + 1;
     m_yuvCache.Insert(*identity, handle);
   }
 
-  RecycleDoomed(m_yuvCache, m_yuvEntries, m_yuvFree, {handle});
+  std::vector<uint32_t> protect = inUseHandles();
+  protect.push_back(handle);
+  RecycleDoomed(m_yuvCache, m_yuvEntries, m_yuvFree, protect);
 
   return m_yuvEntries[handle - 1].get();
 }

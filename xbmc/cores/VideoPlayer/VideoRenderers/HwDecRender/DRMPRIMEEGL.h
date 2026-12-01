@@ -14,6 +14,7 @@
 #include "utils/Geometry.h"
 
 #include <array>
+#include <span>
 #include <vector>
 
 #include "system_gl.h"
@@ -104,8 +105,9 @@ public:
   CDRMPRIMETexture* GetOES(CVideoBufferDRMPRIME* buffer);
 #endif
   //! \brief Imported per-plane textures for the buffer's dma-buf; nullptr on import failure.
-  //! The returned pointer is valid only until the pool's next Get or ReleaseAll call.
-  CDRMPRIMETextureYUV* GetYUV(CVideoBufferDRMPRIME* buffer);
+  //! Textures in inUse are protected from eviction while a render slot still names them.
+  CDRMPRIMETextureYUV* GetYUV(CVideoBufferDRMPRIME* buffer,
+                              std::span<CDRMPRIMETextureYUV* const> inUse);
   //! \brief Destroy every image and texture; needs the GL context current.
   void ReleaseAll();
 
