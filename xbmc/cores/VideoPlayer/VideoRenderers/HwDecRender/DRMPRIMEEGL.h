@@ -18,6 +18,7 @@
 
 #include "system_gl.h"
 
+#if defined(HAS_GLES)
 class CDRMPRIMETexture
 {
 public:
@@ -40,6 +41,7 @@ protected:
   int m_texHeight{0};
   bool m_imported{false};
 };
+#endif
 
 /*
  * CDRMPRIMETextureYUV: import a DRMPRIME dma-buf as separate per-plane
@@ -96,9 +98,11 @@ public:
   static constexpr size_t MAX_ENTRIES = 32;
 
   void Init(EGLDisplay eglDisplay);
+#if defined(HAS_GLES)
   //! \brief Imported OES texture for the buffer's dma-buf; nullptr on import failure.
   //! The returned pointer is valid only until the pool's next Get or ReleaseAll call.
   CDRMPRIMETexture* GetOES(CVideoBufferDRMPRIME* buffer);
+#endif
   //! \brief Imported per-plane textures for the buffer's dma-buf; nullptr on import failure.
   //! The returned pointer is valid only until the pool's next Get or ReleaseAll call.
   CDRMPRIMETextureYUV* GetYUV(CVideoBufferDRMPRIME* buffer);
@@ -107,11 +111,13 @@ public:
 
 private:
   EGLDisplay m_eglDisplay{nullptr};
-  DRMPRIME::CDmaBufIdentityCache m_oesCache{MAX_ENTRIES, "oes"};
-  DRMPRIME::CDmaBufIdentityCache m_yuvCache{MAX_ENTRIES, "yuv"};
   // cache handle = entry index + 1; freed slots are recycled
+#if defined(HAS_GLES)
+  DRMPRIME::CDmaBufIdentityCache m_oesCache{MAX_ENTRIES, "oes"};
   std::vector<std::unique_ptr<CDRMPRIMETexture>> m_oesEntries;
-  std::vector<std::unique_ptr<CDRMPRIMETextureYUV>> m_yuvEntries;
   std::vector<size_t> m_oesFree;
+#endif
+  DRMPRIME::CDmaBufIdentityCache m_yuvCache{MAX_ENTRIES, "yuv"};
+  std::vector<std::unique_ptr<CDRMPRIMETextureYUV>> m_yuvEntries;
   std::vector<size_t> m_yuvFree;
 };

@@ -14,6 +14,7 @@
 
 using namespace DRMPRIME;
 
+#if defined(HAS_GLES)
 namespace
 {
 
@@ -128,6 +129,7 @@ void CDRMPRIMETexture::Reset()
   m_eglImage->DestroyImage();
   m_imported = false;
 }
+#endif
 
 namespace
 {
@@ -400,6 +402,7 @@ std::optional<DRMPRIME::DmaBufIdentity> AcquiredIdentity(CVideoBufferDRMPRIME* b
 
 } // namespace
 
+#if defined(HAS_GLES)
 CDRMPRIMETexture* CDRMPRIMETexturePool::GetOES(CVideoBufferDRMPRIME* buffer)
 {
   const auto identity = AcquiredIdentity(buffer);
@@ -441,6 +444,7 @@ CDRMPRIMETexture* CDRMPRIMETexturePool::GetOES(CVideoBufferDRMPRIME* buffer)
 
   return m_oesEntries[handle - 1].get();
 }
+#endif
 
 CDRMPRIMETextureYUV* CDRMPRIMETexturePool::GetYUV(CVideoBufferDRMPRIME* buffer)
 {
@@ -481,14 +485,16 @@ CDRMPRIMETextureYUV* CDRMPRIMETexturePool::GetYUV(CVideoBufferDRMPRIME* buffer)
 
 void CDRMPRIMETexturePool::ReleaseAll()
 {
+#if defined(HAS_GLES)
   for (auto& entry : m_oesEntries)
     entry->Reset();
+  m_oesCache.TakeAll();
+  m_oesEntries.clear();
+  m_oesFree.clear();
+#endif
   for (auto& entry : m_yuvEntries)
     entry->Reset();
-  m_oesCache.TakeAll();
   m_yuvCache.TakeAll();
-  m_oesEntries.clear();
   m_yuvEntries.clear();
-  m_oesFree.clear();
   m_yuvFree.clear();
 }
