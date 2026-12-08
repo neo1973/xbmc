@@ -89,6 +89,8 @@ public:
   float GetPresentationRefreshRate();
   float GetDisplayLatency() override;
   float GetFrameLatencyAdjustment() override;
+  // an empty commit gets a frame callback on the next refresh
+  bool CanPaceSkippedFrames() const override { return true; }
   std::unique_ptr<CVideoSync> GetVideoSync(CVideoReferenceClock* clock) override;
 
   void Register(IDispResource* resource) override;

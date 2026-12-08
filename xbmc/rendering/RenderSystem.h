@@ -58,6 +58,10 @@ public:
   virtual bool BeginRender() = 0;
   virtual bool EndRender() = 0;
   virtual void PresentRender(bool rendered, bool videoLayer) = 0;
+  /*!
+   * \brief Wait for the next vblank instead of a fixed time when nothing was rendered
+   */
+  void SetPaceSkippedFrames(bool pace) { m_paceSkippedFrames = pace; }
   virtual void InvalidateColorBuffer() {}
   virtual bool ClearBuffers(KODI::UTILS::COLOR::Color color) = 0;
   virtual bool IsExtSupported(const char* extension) const = 0;
@@ -112,6 +116,7 @@ public:
 
 protected:
   bool m_bRenderCreated{false};
+  bool m_paceSkippedFrames{false};
   bool m_bVSync{true};
   unsigned int m_maxTextureSize{2048};
   unsigned int m_minDXTPitch{0};

@@ -101,6 +101,10 @@ public:
    */
   void MarkDirty(const CRect& rect);
 
+  /*! \brief Redraw the whole screen at the next Render() without processing the active window
+   */
+  void MarkScreenDirty();
+
   /*! \brief Tell the surround its settings moved, so the next frame paints the new ones.
    */
   void InvalidateSurround() { m_guiSurround.Invalidate(); }
@@ -314,4 +318,6 @@ private:
   CDirtyRegionList m_dirtyregions;
   CDirtyRegionTracker m_tracker;
   bool m_presentedFrame{false};
+  unsigned int m_frameMarkCount{0};
+  unsigned int m_presentedMarkCount{0};
 };

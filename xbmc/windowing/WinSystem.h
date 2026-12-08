@@ -127,6 +127,11 @@ public:
   virtual float GetFrameLatencyAdjustment() { return 0.0; }
 
   /*!
+   * \brief True if presenting without a rendered frame waits for the next vblank
+   */
+  virtual bool CanPaceSkippedFrames() const { return false; }
+
+  /*!
    * \brief Prefer the shortest time to the screen over render throughput
    *
    * Set while a game is shown full screen, where the delay between a press and

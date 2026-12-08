@@ -1197,6 +1197,19 @@ bool CApplicationPlayer::HasVisibleOverlay() const
     return false;
 }
 
+bool CApplicationPlayer::IsSkippingRepeatedVideoFrames() const
+{
+  return CServiceBroker::GetSettingsComponent()->GetAdvancedSettings()->m_videoSkipRepeatedFrames &&
+         IsRenderingVideo() && !IsRenderingVideoLayer() &&
+         CServiceBroker::GetWinSystem()->CanPaceSkippedFrames();
+}
+
+bool CApplicationPlayer::IsVideoRenderDue()
+{
+  const std::shared_ptr<IPlayer> player = GetInternal();
+  return !player || player->IsVideoRenderDue();
+}
+
 bool CApplicationPlayer::Supports(EINTERLACEMETHOD method) const
 {
   const std::shared_ptr<const IPlayer> player = GetInternal();

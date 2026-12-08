@@ -58,7 +58,10 @@ void CDirtyRegionTracker::SelectAlgorithm()
 void CDirtyRegionTracker::MarkDirtyRegion(const CDirtyRegion &region)
 {
   if (!region.IsEmpty())
+  {
     m_markedRegions.push_back(region);
+    ++m_markCount;
+  }
 }
 
 const CDirtyRegionList &CDirtyRegionTracker::GetMarkedRegions() const

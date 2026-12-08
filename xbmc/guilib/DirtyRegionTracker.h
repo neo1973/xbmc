@@ -19,10 +19,12 @@ public:
   void MarkDirtyRegion(const CDirtyRegion &region);
 
   const CDirtyRegionList &GetMarkedRegions() const;
+  unsigned int GetMarkCount() const { return m_markCount; }
   CDirtyRegionList GetDirtyRegions(int maxAge);
   void CleanMarkedRegions(int bufferAge);
 
 private:
   CDirtyRegionList m_markedRegions;
+  unsigned int m_markCount{0};
   IDirtyRegionSolver *m_solver;
 };

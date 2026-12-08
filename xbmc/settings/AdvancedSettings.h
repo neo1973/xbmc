@@ -210,6 +210,7 @@ class CAdvancedSettings : public ISettingCallback, public ISettingsHandler
     float m_minTempo;
     float m_maxTempo;
     bool m_videoPreferStereoStream = false;
+    bool m_videoSkipRepeatedFrames = false;
 
     std::string m_videoDefaultPlayer;
     float m_videoPlayCountMinimumPercent;

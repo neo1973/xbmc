@@ -998,6 +998,8 @@ void CApplication::Render()
     infoMgr.GetInfoProviders().GetSystemInfoProvider().UpdateFPS();
   }
 
+  CServiceBroker::GetRenderSystem()->SetPaceSkippedFrames(
+      appPlayer->IsSkippingRepeatedVideoFrames());
   CServiceBroker::GetWinSystem()->GetGfxContext().Flip(hasRendered,
                                                        appPlayer->IsRenderingVideoLayer());
 
@@ -1476,6 +1478,11 @@ void CApplication::FrameMove(bool processEvents, bool processGUI)
 
   // this will go away when render systems gets its own thread
   CServiceBroker::GetWinSystem()->DriveRenderLoop();
+
+  // only now the render manager knows whether a new picture is due
+  if (processGUI && renderGUI && appPlayer->IsSkippingRepeatedVideoFrames() &&
+      appPlayer->IsVideoRenderDue())
+    CServiceBroker::GetGUI()->GetWindowManager().MarkScreenDirty();
 }
 
 

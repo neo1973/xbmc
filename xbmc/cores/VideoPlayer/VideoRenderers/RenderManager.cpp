@@ -84,6 +84,7 @@ void CRenderManager::SetVideoSettings(const CVideoSettings& settings)
   {
     m_pRenderer->SetVideoSettings(settings);
   }
+  m_renderDue = true;
 }
 
 bool CRenderManager::Configure(const VideoPicture& picture, float fps, unsigned int orientation, int buffers)
@@ -645,6 +646,7 @@ void CRenderManager::SetViewMode(int iViewMode)
   if (m_pRenderer)
     m_pRenderer->SetViewMode(iViewMode);
   m_playerPort->VideoParamsChange();
+  m_renderDue = true;
 }
 
 RESOLUTION CRenderManager::GetResolution()
@@ -775,6 +777,16 @@ void CRenderManager::Render(bool clear, DWORD flags, DWORD alpha, bool gui)
   }
 }
 
+bool CRenderManager::IsRenderDue()
+{
+  // the codec info overlay refreshes once per second
+  if (m_renderDue.exchange(false) || (m_renderDebug && m_debugTimer.IsTimePast()))
+    return true;
+
+  std::unique_lock lock(m_presentlock);
+  return m_presentstep == PRESENT_FRAME || m_presentstep == PRESENT_FRAME2;
+}
+
 bool CRenderManager::IsGuiLayer()
 {
   {
@@ -901,6 +913,7 @@ void CRenderManager::ToggleDebug()
   m_renderDebug = isEnabled;
   m_debugTimer.SetExpired();
   m_renderDebugVideo = false;
+  m_renderDue = true;
 }
 
 void CRenderManager::ToggleDebugVideo()
@@ -914,6 +927,7 @@ void CRenderManager::ToggleDebugVideo()
   m_renderDebug = isEnabled;
   m_debugTimer.SetExpired();
   m_renderDebugVideo = true;
+  m_renderDue = true;
 }
 
 void CRenderManager::SetSubtitleVerticalPosition(int value, bool save)

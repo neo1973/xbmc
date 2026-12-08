@@ -119,6 +119,12 @@ public:
    */
   bool HasVisibleOverlay() const { return m_overlays.HasVisibleOverlay(m_presentsource); }
 
+  /*!
+   * \brief True if FrameMove() picked a new picture or field, or something else
+   *  changed what Render() draws, since the last Render().
+   */
+  bool IsRenderDue();
+
   /**
    * If player uses buffering it has to wait for a buffer before it calls
    * AddVideoPicture and AddOverlay. It waits for max 50 ms before it returns -1
@@ -182,6 +188,7 @@ protected:
   bool m_renderedDebugOverlay = false;
   bool m_renderDebug = false;
   bool m_renderDebugVideo = false;
+  std::atomic_bool m_renderDue = {true};
   XbmcThreads::EndTime<> m_debugTimer;
   std::atomic_bool m_showVideo = {false};
 

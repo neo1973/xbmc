@@ -166,7 +166,7 @@ void CWinSystemGbmGLContext::PresentRender(bool rendered, bool videoLayer)
 
     CWinSystemGbm::FlipPage(rendered, videoLayer, async);
   }
-  else
+  else if (!m_paceSkippedFrames || !WaitVBlank())
   {
     KODI::TIME::Sleep(10ms);
   }

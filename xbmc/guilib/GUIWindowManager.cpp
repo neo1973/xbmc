@@ -1337,6 +1337,13 @@ void CGUIWindowManager::MarkDirty()
   MarkDirty(CRect(0, 0, float(CServiceBroker::GetWinSystem()->GetGfxContext().GetWidth()), float(CServiceBroker::GetWinSystem()->GetGfxContext().GetHeight())));
 }
 
+void CGUIWindowManager::MarkScreenDirty()
+{
+  const CGraphicContext& context = CServiceBroker::GetWinSystem()->GetGfxContext();
+  m_tracker.MarkDirtyRegion(
+      CDirtyRegion(CRect(0, 0, float(context.GetWidth()), float(context.GetHeight()))));
+}
+
 void CGUIWindowManager::MarkDirty(const CRect& rect)
 {
   m_tracker.MarkDirtyRegion(CDirtyRegion(rect));
@@ -1453,9 +1460,19 @@ bool CGUIWindowManager::Render()
     // the buffer age counts presented frames and varies between frames, so keep the regions
     // independently of it and only age them when a frame was presented
     if (m_presentedFrame)
+    {
       m_tracker.CleanMarkedRegions((visualizeDirtyRegions ? bufferAge : MAX_BUFFER_AGE) + 1);
+      m_presentedMarkCount = m_frameMarkCount;
+    }
     m_presentedFrame = false;
+    m_frameMarkCount = m_tracker.GetMarkCount();
   }
+
+  // When skipping repeated video frames, only regions marked since the last presented frame
+  // start a render, older ones only extend it to repair the buffer
+  const auto appPlayer = CServiceBroker::GetAppComponents().GetComponent<CApplicationPlayer>();
+  const bool changed =
+      !appPlayer->IsSkippingRepeatedVideoFrames() || m_frameMarkCount != m_presentedMarkCount;
 
   // one frame more than needed, as some platforms report a fixed buffer age
   CDirtyRegionList dirtyRegions = m_tracker.GetDirtyRegions(bufferAge + 1);
@@ -1484,13 +1501,13 @@ bool CGUIWindowManager::Render()
                    ->GetAdvancedSettings()
                    ->m_guiAlgorithmDirtyRegions == DIRTYREGION_SOLVER_FILL_VIEWPORT_ON_CHANGE)
   {
-    if (!dirtyRegions.empty())
+    if (changed && !dirtyRegions.empty())
     {
       RenderPass();
       hasRendered = true;
     }
   }
-  else
+  else if (changed)
   {
     for (const auto& i : dirtyRegions)
     {

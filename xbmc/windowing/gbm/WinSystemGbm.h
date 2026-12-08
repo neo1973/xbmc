@@ -69,6 +69,7 @@ public:
   void OnSettingChanged(const std::shared_ptr<const CSetting>& setting) override;
 
   bool UseLimitedColor() override;
+  bool CanPaceSkippedFrames() const override { return true; }
 
   bool Hide() override;
   bool Show(bool raise = true) override;
@@ -101,6 +102,7 @@ public:
 protected:
   void OnLostDevice();
   void OnResetDisplay();
+  bool WaitVBlank();
 
   std::unique_ptr<CVideoSync> GetVideoSync(CVideoReferenceClock* clock) override;
 
@@ -114,6 +116,9 @@ protected:
   bool m_dispReset = false;
   XbmcThreads::EndTime<> m_dispResetTimer;
   std::unique_ptr<CLibInputHandler> m_libinput;
+
+  uint32_t m_vblankCrtcId = 0;
+  int m_vblankPipe = -1;
 
 private:
   void UpdateContentType();

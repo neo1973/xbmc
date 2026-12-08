@@ -6430,6 +6430,11 @@ bool CVideoPlayer::HasVisibleOverlay() const
   return m_renderManager.HasVisibleOverlay();
 }
 
+bool CVideoPlayer::IsVideoRenderDue()
+{
+  return m_renderManager.IsRenderDue();
+}
+
 bool CVideoPlayer::IsLiveStream() const
 {
   if (!m_processInfo)

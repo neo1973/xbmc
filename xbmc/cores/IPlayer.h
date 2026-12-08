@@ -276,6 +276,11 @@ public:
    *  do not render overlays (e.g. retro, paplayer, external).
    */
   virtual bool HasVisibleOverlay() const { return false; }
+  /*!
+   * \brief True if the video has to be rendered again on this display refresh,
+   *  e.g. for a new picture or field. Players that can't tell return true.
+   */
+  virtual bool IsVideoRenderDue() { return true; }
   virtual bool IsLiveStream() const { return false; }
   virtual bool IsStreaming() const { return false; }
   virtual void GetRects(CRect& source, CRect& dest, CRect& view) const

@@ -382,7 +382,7 @@ void CRenderSystemGL::PresentRender(bool rendered, bool videoLayer)
 
   PresentRenderImpl(rendered);
 
-  if (!rendered)
+  if (!rendered && !m_paceSkippedFrames)
     KODI::TIME::Sleep(40ms);
 }
 

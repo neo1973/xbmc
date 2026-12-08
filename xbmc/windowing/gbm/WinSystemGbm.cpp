@@ -33,6 +33,9 @@
 #include <mutex>
 #include <string.h>
 
+#include <xf86drm.h>
+#include <xf86drmMode.h>
+
 #ifndef HAVE_HDR_OUTPUT_METADATA
 // HDR structs is copied from linux include/linux/hdmi.h
 struct hdr_metadata_infoframe
@@ -613,6 +616,39 @@ void CWinSystemGbm::FlipPage(bool rendered, bool videoLayer, bool async)
     auto* gui = m_DRM->GetGuiPlane();
     m_DRM->FindGuiPlane(gui->GetFormat(), gui->GetModifier());
   }
+}
+
+bool CWinSystemGbm::WaitVBlank()
+{
+  const auto* crtc = m_DRM ? m_DRM->GetCrtc() : nullptr;
+  if (!crtc)
+    return false;
+
+  const int fd = m_DRM->GetFileDescriptor();
+  if (crtc->GetCrtcId() != m_vblankCrtcId)
+  {
+    m_vblankCrtcId = crtc->GetCrtcId();
+    m_vblankPipe = -1;
+    if (drmModeResPtr res = drmModeGetResources(fd))
+    {
+      for (int i = 0; i < res->count_crtcs; ++i)
+      {
+        if (res->crtcs[i] == m_vblankCrtcId)
+          m_vblankPipe = i;
+      }
+      drmModeFreeResources(res);
+    }
+  }
+  if (m_vblankPipe < 0)
+    return false;
+
+  drmVBlank vbl{};
+  vbl.request.type =
+      static_cast<drmVBlankSeqType>(DRM_VBLANK_RELATIVE | ((static_cast<unsigned int>(m_vblankPipe)
+                                                            << DRM_VBLANK_HIGH_CRTC_SHIFT) &
+                                                           DRM_VBLANK_HIGH_CRTC_MASK));
+  vbl.request.sequence = 1;
+  return drmWaitVBlank(fd, &vbl) == 0;
 }
 
 bool CWinSystemGbm::UseLimitedColor()

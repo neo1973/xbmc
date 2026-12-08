@@ -68,6 +68,12 @@ public:
   bool IsRenderingGuiLayer() const;
   bool IsRenderingVideoLayer() const;
   bool HasVisibleOverlay() const;
+  /*!
+   * \brief True if video drawn by the GUI is only rendered and presented on
+   *  refreshes that show a new picture or a GUI change
+   */
+  bool IsSkippingRepeatedVideoFrames() const;
+  bool IsVideoRenderDue();
   bool Supports(EINTERLACEMETHOD method) const;
   EINTERLACEMETHOD GetDeinterlacingMethodDefault() const;
   bool Supports(ESCALINGMETHOD method) const;
