@@ -59,9 +59,6 @@ public:
   //! Commit one property on its own, for when no frame follows to carry it
   bool CommitProperty(CDRMObject* object, const char* name, uint64_t value);
 
-  //! \brief Whether the kernel accepts these properties of the object on top of its current state
-  bool TestProperties(std::span<const Property> properties);
-
   //! \brief Whether the last FlipPage request failed its TEST_ONLY commit
   bool CommitTestRefused() const { return m_commitTestRefused; }
 

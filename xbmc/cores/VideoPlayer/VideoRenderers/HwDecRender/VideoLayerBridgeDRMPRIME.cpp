@@ -12,9 +12,9 @@
 #include "cores/VideoPlayer/Buffers/VideoBufferDRMPRIME.h"
 #include "utils/log.h"
 #include "windowing/WinSystem.h"
+#include "windowing/gbm/WinSystemGbm.h"
 #include "windowing/gbm/drm/DRMAtomic.h"
 
-#include <cerrno>
 #include <array>
 #include <cstring>
 #include <utility>
@@ -323,7 +323,10 @@ bool CVideoLayerBridgeDRMPRIME::PlaneAccepts(const std::pair<uint32_t, uint32_t>
   }
 
   m_tested = setup;
-  m_accepted = m_DRM->TestProperties(properties);
+  auto* winSystem = dynamic_cast<CWinSystemGbm*>(CServiceBroker::GetWinSystem());
+  const int error =
+      m_DRM->TestVideoPlane(winSystem ? winSystem->GetGuiBuffer() : nullptr, properties);
+  m_accepted = !error;
   if (m_accepted)
   {
     if (m_refused == size)
@@ -335,7 +338,7 @@ bool CVideoLayerBridgeDRMPRIME::PlaneAccepts(const std::pair<uint32_t, uint32_t>
             "CVideoLayerBridgeDRMPRIME::{} - the video plane refuses {}x{} at {}x{}: {}, the "
             "video is left to GL rendering",
             __FUNCTION__, size.first, size.second, m_destRect.Width(), m_destRect.Height(),
-            strerror(errno));
+            strerror(-error));
   // a repeated render tests the retained buffer, not the requested size, so it must
   // not replace the pending refusal for the requested size
   if (recordRefusal)
