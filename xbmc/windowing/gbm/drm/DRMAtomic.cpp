@@ -383,11 +383,10 @@ bool CDRMAtomic::CommitProperty(CDRMObject* object, const char* name, uint64_t v
   return true;
 }
 
-bool CDRMAtomic::TestProperties(CDRMObject* object,
-                                const std::vector<std::pair<const char*, uint64_t>>& properties)
+bool CDRMAtomic::TestProperties(std::span<const Property> properties)
 {
   CDRMAtomicRequest request;
-  for (const auto& [name, value] : properties)
+  for (const auto& [object, name, value] : properties)
     if (!request.AddProperty(object, name, value))
       return false;
 

@@ -16,6 +16,7 @@
 #include <deque>
 #include <map>
 #include <memory>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -29,6 +30,13 @@ namespace GBM
 class CDRMAtomic : public CDRMUtils
 {
 public:
+  struct Property
+  {
+    CDRMObject* object;
+    const char* name;
+    uint64_t value;
+  };
+
   CDRMAtomic() = default;
   ~CDRMAtomic() override = default;
   void FlipPage(struct gbm_bo* bo, bool rendered, bool videoLayer, bool async) override;
@@ -52,8 +60,7 @@ public:
   bool CommitProperty(CDRMObject* object, const char* name, uint64_t value);
 
   //! \brief Whether the kernel accepts these properties of the object on top of its current state
-  bool TestProperties(CDRMObject* object,
-                      const std::vector<std::pair<const char*, uint64_t>>& properties);
+  bool TestProperties(std::span<const Property> properties);
 
   //! \brief Whether the last FlipPage request failed its TEST_ONLY commit
   bool CommitTestRefused() const { return m_commitTestRefused; }

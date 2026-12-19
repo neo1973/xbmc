@@ -12,12 +12,13 @@
 #include "cores/VideoPlayer/Interface/StreamInfo.h"
 #include "utils/Geometry.h"
 #include "windowing/gbm/VideoLayerBridge.h"
+#include "windowing/gbm/drm/DRMAtomic.h"
 
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
-#include <vector>
 
 #include <drm_mode.h>
 
@@ -27,7 +28,6 @@ namespace WINDOWING
 {
 namespace GBM
 {
-class CDRMAtomic;
 class CDRMPlane;
 } // namespace GBM
 } // namespace WINDOWING
@@ -68,15 +68,16 @@ private:
   uint32_t m_fb_id{0};
   uint32_t m_prev_fb_id{0};
 
-  using Properties = std::vector<std::pair<const char*, uint64_t>>;
-
+  auto GetVideoPlaneProperties(KODI::WINDOWING::GBM::CDRMPlane* plane,
+                               uint32_t fbId,
+                               CVideoBufferDRMPRIME* buffer,
+                               const CRect& destRect) const;
   bool AddPlaneProperties(KODI::WINDOWING::GBM::CDRMPlane* plane,
                           uint32_t fbId,
                           CVideoBufferDRMPRIME* buffer,
                           bool recordRefusal);
-  bool PlaneAccepts(KODI::WINDOWING::GBM::CDRMPlane* plane,
-                    const std::pair<uint32_t, uint32_t>& size,
-                    const Properties& properties,
+  bool PlaneAccepts(const std::pair<uint32_t, uint32_t>& size,
+                    std::span<const KODI::WINDOWING::GBM::CDRMAtomic::Property> properties,
                     bool recordRefusal);
 
   CRect m_destRect;
