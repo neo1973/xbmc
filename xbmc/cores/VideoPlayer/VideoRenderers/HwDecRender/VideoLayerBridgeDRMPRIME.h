@@ -10,12 +10,10 @@
 
 #include "cores/VideoPlayer/Buffers/DmaBufIdentityCache.h"
 #include "cores/VideoPlayer/Interface/StreamInfo.h"
-#include "utils/Geometry.h"
 #include "windowing/gbm/VideoLayerBridge.h"
 
 #include <cstdint>
 #include <memory>
-#include <tuple>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -29,8 +27,7 @@ namespace WINDOWING
 namespace GBM
 {
 class CDRMAtomic;
-class CDRMPlane;
-} // namespace GBM
+}
 } // namespace WINDOWING
 } // namespace KODI
 
@@ -51,8 +48,14 @@ public:
                              const CRect& destRect);
   virtual void UpdateVideoPlane();
 
+  //! \brief Whether the video plane refused a picture since Configure()
+  bool Refused() const { return m_refused.has_value(); }
+
   //! \brief Whether the video plane refused to show pictures of this size
-  bool Refuses(uint32_t width, uint32_t height) const;
+  bool Refuses(uint32_t width, uint32_t height) const
+  {
+    return m_refused == std::make_pair(width, height);
+  }
 
 protected:
   std::shared_ptr<KODI::WINDOWING::GBM::CDRMAtomic> m_DRM;
@@ -60,7 +63,7 @@ protected:
 private:
   void Acquire(CVideoBufferDRMPRIME* buffer, uint32_t fbId);
   void Release(CVideoBufferDRMPRIME* buffer);
-  uint32_t PrepareBuffer(CVideoBufferDRMPRIME* buffer);
+  bool PrepareBuffer(CVideoBufferDRMPRIME* buffer);
   //! \brief Convert the buffer's descriptor to a framebuffer; 0 on failure.
   uint32_t CreateFramebuffer(CVideoBufferDRMPRIME* buffer);
 
@@ -72,22 +75,9 @@ private:
   uint32_t m_fb_id{0};
   uint32_t m_prev_fb_id{0};
 
-  using Properties = std::vector<std::pair<const char*, uint64_t>>;
+  //! what the video plane was last set to, empty when there is nothing to repeat
+  std::vector<std::pair<const char*, uint64_t>> m_properties;
 
-  bool AddPlaneProperties(KODI::WINDOWING::GBM::CDRMPlane* plane,
-                          uint32_t fbId,
-                          CVideoBufferDRMPRIME* buffer,
-                          bool recordRefusal);
-  bool PlaneAccepts(KODI::WINDOWING::GBM::CDRMPlane* plane,
-                    const std::pair<uint32_t, uint32_t>& size,
-                    const Properties& properties,
-                    bool recordRefusal);
-  void LogRefusal(const std::pair<uint32_t, uint32_t>& size, const char* reason) const;
-
-  CRect m_srcRect;
-  CRect m_destRect;
-  std::optional<std::tuple<std::pair<uint32_t, uint32_t>, CRect, CRect>> m_tested;
-  bool m_accepted{false};
-
+  //! picture size the video plane refused
   std::optional<std::pair<uint32_t, uint32_t>> m_refused;
 };

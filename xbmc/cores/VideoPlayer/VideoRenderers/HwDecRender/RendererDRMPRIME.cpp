@@ -265,7 +265,7 @@ void CRendererDRMPRIME::RenderUpdate(
       m_planeDestRect == m_shownDestRect)
   {
     m_videoLayerBridge->UpdateVideoPlane();
-    m_planeRefused = m_videoLayerBridge->Refuses(m_sourceWidth, m_sourceHeight);
+    m_planeRefused = m_videoLayerBridge->Refused();
     return;
   }
 
@@ -296,7 +296,7 @@ void CRendererDRMPRIME::RenderUpdate(
                      m_sourceRect.y2 * scaleY);
 
   m_videoLayerBridge->SetVideoPlane(buffer, source, m_planeDestRect);
-  m_planeRefused = m_videoLayerBridge->Refuses(m_sourceWidth, m_sourceHeight);
+  m_planeRefused = m_videoLayerBridge->Refused();
 
   m_iLastRenderBuffer = index;
   m_shownSourceRect = m_sourceRect;
