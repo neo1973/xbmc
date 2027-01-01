@@ -41,7 +41,8 @@ public:
   void Disable() override;
   void CommitRefused() override;
 
-  virtual void Configure(CVideoBufferDRMPRIME* buffer);
+  //! \param canFallBack whether another renderer can show the video when the plane refuses it
+  virtual void Configure(CVideoBufferDRMPRIME* buffer, bool canFallBack);
   //! \brief Show \p srcRect of \p buffer, in the buffer's own pixels, at \p destRect on screen.
   virtual void SetVideoPlane(CVideoBufferDRMPRIME* buffer,
                              const CRect& srcRect,
@@ -80,4 +81,5 @@ private:
 
   //! picture size the video plane refused
   std::optional<std::pair<uint32_t, uint32_t>> m_refused;
+  bool m_canFallBack{false};
 };

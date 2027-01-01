@@ -191,8 +191,10 @@ uint32_t CVideoLayerBridgeDRMPRIME::CreateFramebuffer(CVideoBufferDRMPRIME* buff
   return fbId;
 }
 
-void CVideoLayerBridgeDRMPRIME::Configure(CVideoBufferDRMPRIME* buffer)
+void CVideoLayerBridgeDRMPRIME::Configure(CVideoBufferDRMPRIME* buffer, bool canFallBack)
 {
+  m_canFallBack = canFallBack;
+
   // a new renderer generation brings a new buffer pool; old entries can never match again
   m_fbCache.InvalidateAll();
   for (uint32_t doomed : m_fbCache.Reap({m_fb_id, m_prev_fb_id}))
@@ -274,6 +276,15 @@ void CVideoLayerBridgeDRMPRIME::SetVideoPlane(CVideoBufferDRMPRIME* buffer,
   if (!std::ranges::equal(properties | std::views::drop(1), m_properties | std::views::drop(1)) &&
       !m_DRM->TestProperties(plane, properties))
   {
+    if (!m_canFallBack)
+    {
+      // nothing else can show the video, so keep it in the last place the plane accepted
+      if (!m_properties.empty())
+        m_properties.front().second = m_fb_id;
+      UpdateVideoPlane();
+      return;
+    }
+
     CLog::Log(LOGINFO,
               "CVideoLayerBridgeDRMPRIME::{} - the video plane refuses {}x{} at {}x{}: {}, the "
               "video is left to GL rendering",
@@ -299,7 +310,7 @@ void CVideoLayerBridgeDRMPRIME::UpdateVideoPlane()
 
 void CVideoLayerBridgeDRMPRIME::CommitRefused()
 {
-  if (!m_buffer)
+  if (!m_buffer || !m_canFallBack)
     return;
 
   m_refused.emplace(m_buffer->GetWidth(), m_buffer->GetHeight());

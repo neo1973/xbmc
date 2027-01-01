@@ -24,7 +24,25 @@
 #include "windowing/gbm/WinSystemGbm.h"
 #include "windowing/gbm/drm/DRMAtomic.h"
 
+#include <algorithm>
+#include <memory>
+
 using namespace KODI::WINDOWING::GBM;
+
+namespace
+{
+bool OtherRendererAvailable(CVideoBuffer* buffer)
+{
+  using VIDEOPLAYER::CRendererFactory;
+  return std::ranges::any_of(CRendererFactory::GetRenderers(),
+                             [buffer](const std::string& id)
+                             {
+                               return id != "drm_prime" && id != "default" &&
+                                      std::unique_ptr<CBaseRenderer>(
+                                          CRendererFactory::CreateRenderer(id, buffer));
+                             });
+}
+} // namespace
 
 CRendererDRMPRIME::CRendererDRMPRIME()
 {
@@ -123,6 +141,7 @@ void CRendererDRMPRIME::Register()
 bool CRendererDRMPRIME::Configure(const VideoPicture& picture, float fps, unsigned int orientation)
 {
   m_format = picture.videoBuffer->GetFormat();
+  m_canFallBack = OtherRendererAvailable(picture.videoBuffer);
   m_sourceWidth = picture.iWidth;
   m_sourceHeight = picture.iHeight;
   m_renderOrientation = orientation;
@@ -285,7 +304,7 @@ void CRendererDRMPRIME::RenderUpdate(
   }
 
   if (m_iLastRenderBuffer == -1)
-    m_videoLayerBridge->Configure(buffer);
+    m_videoLayerBridge->Configure(buffer, m_canFallBack);
 
   // m_sourceRect is in the picture's pixels; the plane reads the buffer's.
   const float scaleX =

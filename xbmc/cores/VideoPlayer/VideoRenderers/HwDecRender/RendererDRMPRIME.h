@@ -62,6 +62,7 @@ private:
 
   std::shared_ptr<CVideoLayerBridgeDRMPRIME> m_videoLayerBridge;
   std::atomic<bool> m_planeRefused{false};
+  bool m_canFallBack{false};
 
   struct BUFFER
   {
